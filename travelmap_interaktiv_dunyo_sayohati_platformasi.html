@@ -1,0 +1,3582 @@
+<!DOCTYPE html>
+<html lang="uz" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TravelMap — Dunyoni kashf eting. O'z hikoyangizni yarating.</title>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              primary: '#2563EB',
+              secondary: '#0F172A',
+              bg: '#F8FAFC',
+              surface: '#FFFFFF',
+              accent: '#14B8A6',
+              text: '#172033',
+              muted: '#64748B',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <!-- D3.js & TopoJSON for Interactive World Map -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+
+  <!-- style.css (Embedded for unified single-file preview compatibility while preserving modular architecture) -->
+  <style id="travelmap-styles">
+    /* ==========================================================================
+       TRAVELMAP DESIGN TOKENS & CUSTOM STYLES (style.css)
+       ========================================================================== */
+    :root {
+      --color-primary: #2563EB;
+      --color-primary-hover: #1D4ED8;
+      --color-secondary: #0F172A;
+      --color-bg: #F8FAFC;
+      --color-surface: #FFFFFF;
+      --color-accent: #14B8A6;
+      --color-text: #172033;
+      --color-muted: #64748B;
+      --border-subtle: rgba(15, 23, 42, 0.08);
+      --glass-bg: rgba(255, 255, 255, 0.85);
+      --map-ocean: #E6F0FA;
+      --map-land: #CBD5E1;
+      --map-land-stroke: #FFFFFF;
+      --map-hover: #3B82F6;
+      --map-selected: #14B8A6;
+      --map-visited: #2563EB;
+    }
+
+    html.dark {
+      --color-bg: #0B1120;
+      --color-surface: #131C31;
+      --color-text: #F1F5F9;
+      --color-muted: #94A3B8;
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --glass-bg: rgba(15, 23, 42, 0.86);
+      --map-ocean: #0C1629;
+      --map-land: #24324D;
+      --map-land-stroke: #0F172A;
+      --map-hover: #3B82F6;
+      --map-selected: #14B8A6;
+      --map-visited: #2563EB;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      overflow-x: hidden;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Glassmorphic Navigation */
+    .glass-nav {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(37, 99, 235, 0.6);
+    }
+
+    /* Hero Gradient & Floating Animations */
+    .hero-overlay {
+      background: linear-gradient(
+        135deg,
+        rgba(15, 23, 42, 0.88) 0%,
+        rgba(15, 23, 42, 0.65) 50%,
+        rgba(20, 184, 166, 0.25) 100%
+      );
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(1deg); }
+    }
+
+    @keyframes floatDelayed {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 6s ease-in-out infinite;
+    }
+    .animate-float-delayed {
+      animation: floatDelayed 5s ease-in-out 1.5s infinite;
+    }
+
+    /* Interactive World Map Styles */
+    #world-map-container {
+      background: radial-gradient(circle at 50% 45%, var(--map-ocean) 0%, rgba(37, 99, 235, 0.06) 100%);
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .country-path {
+      fill: var(--map-land);
+      stroke: var(--map-land-stroke);
+      stroke-width: 0.6px;
+      transition: fill 0.22s ease, stroke-width 0.2s ease, filter 0.22s ease;
+      cursor: pointer;
+    }
+
+    .country-path:hover {
+      fill: var(--map-hover);
+      stroke: #FFFFFF;
+      stroke-width: 1.1px;
+      filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.45));
+    }
+
+    .country-path.visited-country {
+      fill: #60A5FA;
+    }
+    html.dark .country-path.visited-country {
+      fill: #1D4ED8;
+    }
+
+    .country-path.selected-country {
+      fill: var(--map-selected) !important;
+      stroke: #FFFFFF !important;
+      stroke-width: 1.5px !important;
+      filter: drop-shadow(0 0 10px rgba(20, 184, 166, 0.65));
+    }
+
+    .graticule-line {
+      fill: none;
+      stroke: rgba(100, 116, 139, 0.14);
+      stroke-width: 0.5px;
+    }
+
+    /* Card Image Zoom & Elevation */
+    .travel-card {
+      background-color: var(--color-surface);
+      border: 1px solid var(--border-subtle);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+    }
+    .travel-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 20px 35px -12px rgba(15, 23, 42, 0.14);
+    }
+    html.dark .travel-card:hover {
+      box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .travel-card .card-img {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .travel-card:hover .card-img {
+      transform: scale(1.07);
+    }
+
+    /* Scroll Reveal Utility */
+    .reveal-section {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.65s ease-out, transform 0.65s ease-out;
+    }
+    .reveal-section.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Active Navigation Pill */
+    .nav-link {
+      position: relative;
+      transition: color 0.2s ease;
+    }
+    .nav-link.active {
+      color: #2563EB;
+      font-weight: 600;
+    }
+    .nav-link.active::after {
+      content: '';
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 20px;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2563EB, #14B8A6);
+    }
+
+    /* Modal Backdrop Animation */
+    .modal-backdrop {
+      animation: fadeInBackdrop 0.25s ease forwards;
+    }
+    .modal-panel {
+      animation: slideUpPanel 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes fadeInBackdrop {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes slideUpPanel {
+      from { opacity: 0; transform: translateY(24px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Toast Notification */
+    @keyframes toastSlideIn {
+      from { opacity: 0; transform: translateX(100%); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .toast-item {
+      animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Hide scrollbar for horizontal filter pills on mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- ==================== STICKY NAVIGATION BAR ==================== -->
+  <header id="navbar" class="glass-nav sticky top-0 z-40 transition-all duration-300">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-18 py-3.5">
+        <!-- Brand Logo -->
+        <a href="#bosh-sahifa" class="flex items-center gap-2.5 group focus:outline-none">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-blue-600/25 group-hover:scale-105 transition-transform">
+            <i class="fa-solid fa-earth-americas text-lg"></i>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-display font-extrabold text-xl tracking-tight leading-none">
+              Travel<span class="text-blue-600">Map</span>
+            </span>
+            <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400 tracking-wider uppercase mt-0.5">
+              Dunyo Kashfiyoti
+            </span>
+          </div>
+        </a>
+
+        <!-- Desktop Menu Links -->
+        <nav class="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+          <a href="#bosh-sahifa" class="nav-link active hover:text-blue-600" data-nav="bosh-sahifa" data-i18n="nav_home">Bosh sahifa</a>
+          <a href="#dunyo-xaritasi" class="nav-link hover:text-blue-600" data-nav="dunyo-xaritasi" data-i18n="nav_map">Dunyo xaritasi</a>
+          <a href="#davlatlar" class="nav-link hover:text-blue-600" data-nav="davlatlar" data-i18n="nav_countries">Davlatlar</a>
+          <a href="#mashhur-joylar" class="nav-link hover:text-blue-600" data-nav="mashhur-joylar" data-i18n="nav_destinations">Mashhur joylar</a>
+          <a href="#sayohatlarim" class="nav-link hover:text-blue-600 flex items-center gap-1.5" data-nav="sayohatlarim">
+            <span data-i18n="nav_mytrips">Sayohatlarim</span>
+            <span id="nav-fav-badge" class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">0</span>
+          </a>
+          <a href="#biz-haqimizda" class="nav-link hover:text-blue-600" data-nav="biz-haqimizda" data-i18n="nav_about">Biz haqimizda</a>
+        </nav>
+
+        <!-- Action Controls -->
+        <div class="flex items-center gap-2 sm:gap-2.5">
+          <!-- Quick Search Modal Trigger -->
+          <button id="open-search-btn" aria-label="Qidirish" title="Tezkor qidirish (Ctrl+K)"
+            class="p-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-blue-600 hover:text-white text-slate-600 dark:text-slate-300 transition-all">
+            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+          </button>
+
+          <!-- Language Selector -->
+          <div class="relative">
+            <button id="lang-menu-btn" aria-label="Tilni tanlash"
+              class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 text-xs font-semibold transition-all">
+              <i class="fa-solid fa-globe text-blue-600"></i>
+              <span id="current-lang-label">UZ</span>
+              <i class="fa-solid fa-chevron-down text-[10px] opacity-70"></i>
+            </button>
+            <div id="lang-dropdown" class="hidden absolute right-0 mt-2 w-40 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-50">
+              <button onclick="setInterfaceLanguage('uz')" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between">
+                <span>🇺🇿 O'zbekcha</span>
+                <span class="text-blue-600 font-bold" id="lang-check-uz">✓</span>
+              </button>
+              <button onclick="setInterfaceLanguage('en')" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between">
+                <span>🇬🇧 English</span>
+                <span class="text-blue-600 font-bold hidden" id="lang-check-en">✓</span>
+              </button>
+              <button onclick="setInterfaceLanguage('ru')" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between">
+                <span>🇷🇺 Русский</span>
+                <span class="text-blue-600 font-bold hidden" id="lang-check-ru">✓</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dark / Light Theme Toggle -->
+          <button id="theme-toggle-btn" aria-label="Mavzuni o'zgartirish" title="Tungi / Kunduzgi rejim"
+            class="p-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-600 dark:text-amber-400 transition-all">
+            <i id="theme-icon" class="fa-solid fa-moon text-sm"></i>
+          </button>
+
+          <!-- User Profile / My Travel Progress Shortcut -->
+          <a href="#sayohatlarim" title="Shaxsiy sayohat kabineti"
+            class="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition-all">
+            <span class="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center">
+              <i class="fa-solid fa-user-astronaut text-xs"></i>
+            </span>
+            <span id="nav-visited-count">0 davlat</span>
+          </a>
+
+          <!-- Mobile Hamburger Button -->
+          <button id="mobile-menu-btn" aria-label="Menyuni ochish"
+            class="lg:hidden p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+            <i class="fa-solid fa-bars text-base"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Responsive Mobile Menu Drawer -->
+    <div id="mobile-menu" class="hidden lg:hidden border-t border-slate-200/70 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl px-4 pt-3 pb-5 space-y-1.5">
+      <a href="#bosh-sahifa" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800 text-blue-600">Bosh sahifa</a>
+      <a href="#dunyo-xaritasi" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800">Dunyo xaritasi</a>
+      <a href="#davlatlar" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800">Davlatlar</a>
+      <a href="#mashhur-joylar" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800">Mashhur joylar</a>
+      <a href="#sayohatlarim" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800">Sayohatlarim va Sevimlilar</a>
+      <a href="#biz-haqimizda" class="mobile-nav-link block px-4 py-2.5 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-slate-800">Biz haqimizda</a>
+    </div>
+  </header>
+
+  <!-- ==================== HERO SECTION ==================== -->
+  <section id="bosh-sahifa" class="relative min-h-[88vh] flex items-center overflow-hidden">
+    <!-- High-Resolution Background Photograph -->
+    <img
+      src="https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=2000&q=85"
+      onerror="this.src='https://placehold.co/1920x1080/0F172A/FFFFFF?text=TravelMap+Dunyo+Sayohati'"
+      alt="Tropik orollar va moviy dengiz manzarasi"
+      class="absolute inset-0 w-full h-full object-cover object-center scale-105"
+    />
+    <!-- Gradient Overlay -->
+    <div class="hero-overlay absolute inset-0"></div>
+
+    <!-- Decorative Floating Orbs -->
+    <div class="absolute top-24 right-12 w-72 h-72 bg-teal-400/20 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="absolute bottom-12 left-10 w-80 h-80 bg-blue-600/25 rounded-full blur-3xl pointer-events-none"></div>
+
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 w-full">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <!-- Left Content Column -->
+        <div class="lg:col-span-7 text-white space-y-6">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-medium text-teal-300">
+            <span class="w-2 h-2 rounded-full bg-teal-400 animate-ping"></span>
+            <span>Explore the World. Discover Your Story.</span>
+          </div>
+
+          <h1 class="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl leading-[1.12] tracking-tight" data-i18n="hero_title">
+            Sayohatni boshlang. <br />
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-teal-300 to-emerald-300">
+              Dunyo sizni kutmoqda!
+            </span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-200/95 max-w-2xl leading-relaxed" data-i18n="hero_subtitle">
+            Dunyoning eng go‘zal davlatlari, ajoyib shaharlari va unutilmas manzillarini bir joyda kashf eting. Interaktiv xarita orqali 195 ta davlat haqida batafsil ma’lumot oling va orzuingizdagi sayohatni rejalashtiring.
+          </p>
+
+          <!-- Hero Interactive Search Bar -->
+          <div class="relative max-w-xl">
+            <div class="flex items-center bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl p-2 shadow-2xl border border-white/30">
+              <div class="pl-3.5 pr-2 text-blue-600">
+                <i class="fa-solid fa-location-dot text-lg"></i>
+              </div>
+              <input
+                id="hero-search-input"
+                type="text"
+                autocomplete="off"
+                placeholder="Davlat, poytaxt yoki mashhur joyni kiriting (masalan: Samarqand, Parij, Yaponiya)..."
+                class="w-full bg-transparent text-slate-900 dark:text-white placeholder-slate-400 text-sm sm:text-base focus:outline-none py-2 px-2"
+              />
+              <button id="hero-search-btn"
+                class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all flex items-center gap-2 shrink-0 shadow-md shadow-blue-600/30">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <span class="hidden sm:inline" data-i18n="btn_search">Qidirish</span>
+              </button>
+            </div>
+            <!-- Instant Live Dropdown Suggestions -->
+            <div id="hero-search-results" class="hidden absolute left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 max-h-80 overflow-y-auto z-30 text-slate-800 dark:text-slate-100"></div>
+          </div>
+
+          <!-- Hero CTA Buttons -->
+          <div class="flex flex-wrap items-center gap-3.5 pt-1">
+            <a href="#dunyo-xaritasi"
+              class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white font-semibold text-sm sm:text-base shadow-lg shadow-blue-600/30 flex items-center gap-2.5 transition-all hover:-translate-y-0.5">
+              <i class="fa-solid fa-map-location-dot"></i>
+              <span data-i18n="cta_open_map">Dunyo xaritasini ochish</span>
+            </a>
+            <a href="#mashhur-joylar"
+              class="px-6 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white font-semibold text-sm sm:text-base flex items-center gap-2.5 transition-all hover:-translate-y-0.5">
+              <i class="fa-solid fa-compass"></i>
+              <span data-i18n="cta_explore_places">Manzillarni kashf etish</span>
+            </a>
+          </div>
+
+          <!-- Animated Platform Statistics -->
+          <div class="grid grid-cols-3 gap-4 pt-4 max-w-lg border-t border-white/15">
+            <div>
+              <div class="font-display font-extrabold text-2xl sm:text-3xl text-white counter" data-target="195">0</div>
+              <div class="text-xs text-slate-300 mt-0.5">BMT a’zo davlatlari</div>
+            </div>
+            <div>
+              <div class="font-display font-extrabold text-2xl sm:text-3xl text-teal-300 counter" data-target="6">0</div>
+              <div class="text-xs text-slate-300 mt-0.5">Qit’a va mintaqalar</div>
+            </div>
+            <div>
+              <div class="font-display font-extrabold text-2xl sm:text-3xl text-blue-300 counter" data-target="120">0</div>
+              <div class="text-xs text-slate-300 mt-0.5">Saralangan manzillar</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Floating Featured Destination Card -->
+        <div class="lg:col-span-5 hidden md:block">
+          <div class="relative max-w-md ml-auto">
+            <!-- Main Featured Card -->
+            <div class="animate-float rounded-3xl overflow-hidden bg-white/15 backdrop-blur-xl border border-white/25 p-4 shadow-2xl text-white">
+              <div class="relative h-64 rounded-2xl overflow-hidden">
+                <img
+                  src="https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?auto=format&fit=crop&w=900&q=80"
+                  onerror="this.src='https://placehold.co/800x600/1E293B/FFFFFF?text=Samarqand+Registon'"
+                  alt="Samarqand, Registon maydoni"
+                  class="w-full h-full object-cover"
+                />
+                <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-teal-500/90 backdrop-blur-md text-xs font-bold text-white flex items-center gap-1.5">
+                  <i class="fa-solid fa-star text-amber-200"></i>
+                  <span>Tavsiya etilgan manzil</span>
+                </div>
+              </div>
+              <div class="pt-4 px-1 flex items-center justify-between">
+                <div>
+                  <div class="flex items-center gap-2 text-xs text-teal-300 font-semibold">
+                    <span>🇺🇿 O‘zbekiston • Osiyo</span>
+                  </div>
+                  <h3 class="font-display font-bold text-xl mt-0.5">Samarqand — Registon maydoni</h3>
+                  <p class="text-xs text-slate-200/85 mt-1">Buyuk Ipak yo‘lining yuragi va UNESCO merosi durdonasi</p>
+                </div>
+                <button onclick="openCountryModal('UZB')"
+                  class="w-11 h-11 rounded-2xl bg-white text-slate-900 hover:bg-teal-400 hover:text-white flex items-center justify-center transition-all shrink-0 shadow-lg"
+                  title="O'zbekiston haqida batafsil">
+                  <i class="fa-solid fa-arrow-right"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Floating Mini Badge -->
+            <div class="animate-float-delayed -bottom-6 -left-8 absolute rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-white p-3.5 shadow-xl border border-slate-200/80 dark:border-slate-700 flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-route"></i>
+              </div>
+              <div>
+                <div class="text-xs font-bold">Interaktiv Xarita</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Istalgan davlat ustiga bosing</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== INTERACTIVE WORLD MAP SECTION ==================== -->
+  <section id="dunyo-xaritasi" class="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto reveal-section">
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 text-xs font-bold uppercase tracking-wider">
+          <i class="fa-solid fa-earth-asia"></i> Asosiy xususiyat
+        </span>
+        <h2 class="font-display font-extrabold text-3xl sm:text-4xl mt-2 tracking-tight">
+          Interaktiv Dunyo Xaritasi
+        </h2>
+        <p class="text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl text-sm sm:text-base">
+          Xaritadagi istalgan davlatni bosing, yaqinlashtiring (zoom), suring va poytaxt, aholi, til, valyuta hamda mashhur sayyohlik maskanlarini kashf eting.
+        </p>
+      </div>
+
+      <!-- Map Quick Country Search & Legend -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="relative">
+          <input
+            id="map-search-input"
+            type="text"
+            placeholder="Xaritadan davlat izlash..."
+            class="pl-9 pr-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 w-56 sm:w-64"
+          />
+          <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <div id="map-search-dropdown" class="hidden absolute right-0 mt-1.5 w-64 rounded-xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700 max-h-60 overflow-y-auto z-30"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map & Slide-Over Info Panel Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <!-- Interactive D3 SVG Map Canvas -->
+      <div class="lg:col-span-8 rounded-3xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-xl relative flex flex-col">
+        <!-- Map Top Toolbar -->
+        <div class="px-4 py-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 z-10">
+          <div class="flex items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-slate-300 dark:bg-slate-700 inline-block"></span> Barcha davlatlar
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-teal-500 inline-block"></span> Tanlangan
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-blue-500 inline-block"></span> Tashrif buyurilgan
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="map-zoom-in" title="Yaqinlashtirish"
+              class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white flex items-center justify-center text-xs transition-colors">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+            <button id="map-zoom-out" title="Uzoqlashtirish"
+              class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white flex items-center justify-center text-xs transition-colors">
+              <i class="fa-solid fa-minus"></i>
+            </button>
+            <button id="map-reset-btn" title="Xaritani tiklash"
+              class="px-3 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white flex items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>Tiklash</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SVG Container -->
+        <div id="world-map-container" class="w-full h-[420px] sm:h-[520px] relative">
+          <!-- Loading Indicator -->
+          <div id="map-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/80 dark:bg-slate-900/80 z-20">
+            <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+            <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-3">Dunyo xaritasi yuklanmoqda...</p>
+          </div>
+
+          <!-- Floating Hover Tooltip -->
+          <div id="map-tooltip" class="hidden pointer-events-none fixed z-50 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-xs shadow-xl border border-white/10 backdrop-blur-md">
+            <div class="flex items-center gap-2">
+              <span id="tooltip-flag" class="text-base">🌍</span>
+              <div>
+                <div id="tooltip-name" class="font-bold">Davlat nomi</div>
+                <div id="tooltip-capital" class="text-[11px] text-slate-300">Poytaxt</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Country Quick Inspector Panel (Right Side) -->
+      <div class="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl overflow-hidden flex flex-col justify-between">
+        <div id="map-country-panel" class="flex-1 flex flex-col">
+          <!-- Populated dynamically by JS (Defaults to Uzbekistan) -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CONTINENTS & ALL COUNTRIES DATABASE ==================== -->
+  <section id="davlatlar" class="py-16 sm:py-20 bg-slate-100/70 dark:bg-slate-900/40 border-y border-slate-200/70 dark:border-slate-800/80 reveal-section">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 text-xs font-bold uppercase tracking-wider">
+            <i class="fa-solid fa-flag"></i> 195 ta xalqaro tan olingan davlat
+          </span>
+          <h2 class="font-display font-extrabold text-3xl sm:text-4xl mt-2 tracking-tight">
+            Dunyo Davlatlari Bazasi
+          </h2>
+          <p class="text-slate-600 dark:text-slate-400 mt-1.5 text-sm sm:text-base">
+            Qit’alar bo‘yicha saralang yoki davlat nomi, poytaxti va rasmiy tili bo‘yicha tezkor qidiring.
+          </p>
+        </div>
+
+        <!-- Country Filter Input -->
+        <div class="relative w-full md:w-72">
+          <input
+            id="country-db-search"
+            type="text"
+            placeholder="Davlat yoki poytaxt nomi..."
+            class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <button id="clear-country-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Continent Filter Pills -->
+      <div id="continent-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-6">
+        <button data-continent="Barchasi" class="continent-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white shadow-md shadow-blue-600/20 shrink-0 transition-all">
+          🌍 Barchasi (195)
+        </button>
+        <button data-continent="Osiyo" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🏯 Osiyo
+        </button>
+        <button data-continent="Yevropa" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🏰 Yevropa
+        </button>
+        <button data-continent="Afrika" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🦁 Afrika
+        </button>
+        <button data-continent="Shimoliy Amerika" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🗽 Shimoliy Amerika
+        </button>
+        <button data-continent="Janubiy Amerika" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🦙 Janubiy Amerika
+        </button>
+        <button data-continent="Okeaniya" class="continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all">
+          🏝️ Okeaniya
+        </button>
+      </div>
+
+      <!-- Countries Grid -->
+      <div id="countries-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <!-- Populated dynamically via JavaScript -->
+      </div>
+
+      <!-- Show More Countries Button -->
+      <div class="mt-8 text-center">
+        <button id="toggle-all-countries-btn"
+          class="px-6 py-3 rounded-2xl bg-white dark:bg-slate-800 hover:bg-blue-600 hover:text-white text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 shadow-sm transition-all inline-flex items-center gap-2">
+          <span>Barcha davlatlarni ko‘rsatish</span>
+          <i class="fa-solid fa-chevron-down text-xs"></i>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== POPULAR DESTINATIONS DISCOVERY ==================== -->
+  <section id="mashhur-joylar" class="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-section">
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-600/10 text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider">
+          <i class="fa-solid fa-camera-retro"></i> Eng sara manzillar
+        </span>
+        <h2 class="font-display font-extrabold text-3xl sm:text-4xl mt-2 tracking-tight">
+          Dunyoning Mashhur Sayyohlik Joylari
+        </h2>
+        <p class="text-slate-600 dark:text-slate-400 mt-1.5 text-sm sm:text-base max-w-2xl">
+          Tarixiy mo‘jizalar, zamonaviy megapolislar, muhtasham tog‘ tizmalari va betakror orollarni kashf eting.
+        </p>
+      </div>
+
+      <!-- Category Filter Tabs -->
+      <div id="dest-category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button data-category="Barchasi" class="dest-cat-btn active px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shrink-0">Barchasi</button>
+        <button data-category="Tarixiy obidalar" class="dest-cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 shrink-0">Tarixiy obidalar</button>
+        <button data-category="Zamonaviy shaharlar" class="dest-cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 shrink-0">Zamonaviy shaharlar</button>
+        <button data-category="Tabiat va tog'lar" class="dest-cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 shrink-0">Tabiat va tog‘lar</button>
+        <button data-category="Sohillar va orollar" class="dest-cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 shrink-0">Sohillar va orollar</button>
+      </div>
+    </div>
+
+    <!-- Destinations Grid -->
+    <div id="destinations-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <!-- Populated dynamically via JavaScript -->
+    </div>
+  </section>
+
+  <!-- ==================== MY TRAVEL LIST & INTERACTIVE TRIP PLANNER ==================== -->
+  <section id="sayohatlarim" class="py-16 sm:py-20 bg-slate-100/70 dark:bg-slate-900/40 border-y border-slate-200/70 dark:border-slate-800/80 reveal-section">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="mb-10">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 text-xs font-bold uppercase tracking-wider">
+          <i class="fa-solid fa-suitcase-rolling"></i> Shaxsiy sayohat kabineti
+        </span>
+        <h2 class="font-display font-extrabold text-3xl sm:text-4xl mt-2 tracking-tight">
+          Sayohatlarim, Sevimlilar va Rejalashtiruvchi
+        </h2>
+        <p class="text-slate-600 dark:text-slate-400 mt-1.5 text-sm sm:text-base">
+          Tashrif buyurgan davlatlaringizni belgilang, sevimli manzillaringizni saqlang va kelajakdagi sayohat marshrutingizni tuzing.
+        </p>
+      </div>
+
+      <!-- Travel Progress & Metrics Dashboard -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 uppercase">Tashrif buyurilgan</span>
+            <span class="w-9 h-9 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+              <i class="fa-solid fa-earth-europe"></i>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-visited-countries" class="font-display font-extrabold text-3xl">0</span>
+            <span class="text-xs text-slate-500">/ 195 davlat</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 mt-3 overflow-hidden">
+            <div id="world-progress-bar" class="h-full rounded-full bg-gradient-to-r from-blue-600 to-teal-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div id="world-progress-percent" class="text-[11px] font-semibold text-blue-600 mt-1.5">Dunyoning 0.0% qismi kashf etilgan</div>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 uppercase">Orzu ro‘yxatidagi davlatlar</span>
+            <span class="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center">
+              <i class="fa-solid fa-bookmark"></i>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-saved-countries" class="font-display font-extrabold text-3xl">0</span>
+            <span class="text-xs text-slate-500">ta davlat</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-3">Kelajakda borish rejalashtirilgan davlatlar</p>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 uppercase">Sevimli manzillar</span>
+            <span class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center">
+              <i class="fa-solid fa-heart"></i>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-saved-destinations" class="font-display font-extrabold text-3xl">0</span>
+            <span class="text-xs text-slate-500">ta manzil</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-3">Saqlangan diqqatga sazovor joylar</p>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 uppercase">Tuzilgan rejalar</span>
+            <span class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <i class="fa-solid fa-calendar-check"></i>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-planned-trips" class="font-display font-extrabold text-3xl">0</span>
+            <span class="text-xs text-slate-500">ta marshrut</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-3">Shaxsiy sayohat rejalari</p>
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace: Saved Lists & Interactive Trip Planner -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        <!-- Left: Favorites, Dream List & Visited Tracker -->
+        <div class="lg:col-span-6 rounded-3xl bg-white dark:bg-slate-900 p-6 border border-slate-200/80 dark:border-slate-800 shadow-lg flex flex-col">
+          <!-- Sub-tabs -->
+          <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-4 mb-5 overflow-x-auto no-scrollbar">
+            <button onclick="switchMyTravelTab('favorites')" id="tab-btn-favorites"
+              class="my-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shrink-0">
+              ❤️ Sevimli manzillar
+            </button>
+            <button onclick="switchMyTravelTab('dream')" id="tab-btn-dream"
+              class="my-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+              🔖 Orzu ro‘yxati
+            </button>
+            <button onclick="switchMyTravelTab('visited')" id="tab-btn-visited"
+              class="my-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+              ✅ Tashrif buyurilgan
+            </button>
+          </div>
+
+          <div id="my-travel-list-content" class="flex-1 space-y-3 max-h-[430px] overflow-y-auto pr-1">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Right: Interactive Trip Itinerary Planner -->
+        <div class="lg:col-span-6 rounded-3xl bg-white dark:bg-slate-900 p-6 border border-slate-200/80 dark:border-slate-800 shadow-lg">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-display font-bold text-xl flex items-center gap-2">
+                <i class="fa-solid fa-compass-drafting text-blue-600"></i>
+                <span>Sayohatni Rejalashtirish</span>
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Marshrut, sana, davomiylik va taxminiy byudjetni hisoblang
+              </p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] font-semibold">
+              Rejalashtirish vositasi
+            </span>
+          </div>
+
+          <form id="trip-planner-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Manzil yoki Davlat</label>
+                <select id="planner-destination" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Boshlanish sanasi</label>
+                <input id="planner-date" type="date" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Davomiyligi (kun)</label>
+                <input id="planner-days" type="number" min="1" max="90" value="7" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Taxminiy byudjet (USD $)</label>
+                <input id="planner-budget" type="number" min="50" step="50" value="1200" required
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Shaxsiy eslatmalar va ko‘riladigan joylar</label>
+              <textarea id="planner-notes" rows="2" placeholder="Masalan: Registon maydoni, Shohi Zinda majmuasi va milliy taomlarni tatib ko'rish..."
+                class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <p class="text-[11px] text-slate-500">
+                * Eslatma: Ushbu bo‘lim shaxsiy rejalashtirish uchun mo‘ljallangan (aviachipta yoki mehmonxona band qilinmaydi).
+              </p>
+              <button type="submit"
+                class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-700 hover:to-teal-600 text-white font-semibold text-sm shadow-md shrink-0 transition-all">
+                <i class="fa-solid fa-plus mr-1"></i> Rejani saqlash
+              </button>
+            </div>
+          </form>
+
+          <!-- Saved Trips List -->
+          <div class="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Saqlangan sayohat rejalari</h4>
+            <div id="saved-trips-container" class="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TRAVEL PHOTOGRAPHY GALLERY ==================== -->
+  <section class="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-section">
+    <div class="text-center max-w-2xl mx-auto mb-10">
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-600/10 text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider">
+        <i class="fa-solid fa-images"></i> Dunyo manzaralari
+      </span>
+      <h2 class="font-display font-extrabold text-3xl sm:text-4xl mt-2 tracking-tight">
+        Ilhomlantiruvchi Sayohat Fotogalereyasi
+      </h2>
+      <p class="text-slate-600 dark:text-slate-400 mt-2 text-sm sm:text-base">
+        Sayyoramizning eng betakror tabiat mo‘jizalari, tarixiy me’morchiligi va zamonaviy shaharlari suratlari.
+      </p>
+    </div>
+
+    <div id="photo-gallery-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <!-- Populated with unique high-resolution photographs -->
+    </div>
+  </section>
+
+  <!-- ==================== ABOUT SECTION & FOOTER ==================== -->
+  <footer id="biz-haqimizda" class="bg-slate-900 text-slate-300 pt-16 pb-10 border-t border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
+        <div class="lg:col-span-2 space-y-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center text-white">
+              <i class="fa-solid fa-earth-americas text-lg"></i>
+            </div>
+            <span class="font-display font-extrabold text-2xl text-white">
+              Travel<span class="text-blue-500">Map</span>
+            </span>
+          </div>
+          <p class="text-sm text-slate-400 max-w-md leading-relaxed">
+            TravelMap — dunyo davlatlari, madaniyati, geografiyasi va mashhur sayyohlik maskanlarini o‘zbek tilida qulay va interaktiv tarzda o‘rganish hamda shaxsiy sayohat marshrutlarini tuzish uchun yaratilgan zamonaviy platforma.
+          </p>
+          <div class="flex items-center gap-3 pt-1">
+            <span class="px-3 py-1 rounded-lg bg-slate-800 text-xs text-teal-400 font-medium">
+              <i class="fa-solid fa-database mr-1"></i> BMT 195 davlat ma’lumotlari
+            </span>
+            <span class="px-3 py-1 rounded-lg bg-slate-800 text-xs text-blue-400 font-medium">
+              <i class="fa-solid fa-shield-halved mr-1"></i> LocalStorage himoyasi
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Bo‘limlar</h4>
+          <ul class="space-y-2.5 text-sm text-slate-400">
+            <li><a href="#bosh-sahifa" class="hover:text-white transition-colors">Bosh sahifa</a></li>
+            <li><a href="#dunyo-xaritasi" class="hover:text-white transition-colors">Interaktiv dunyo xaritasi</a></li>
+            <li><a href="#davlatlar" class="hover:text-white transition-colors">Barcha davlatlar bazasi</a></li>
+            <li><a href="#mashhur-joylar" class="hover:text-white transition-colors">Mashhur sayyohlik joylari</a></li>
+            <li><a href="#sayohatlarim" class="hover:text-white transition-colors">Sayohatni rejalashtirish</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="font-display font-bold text-white text-sm uppercase tracking-wider mb-4">Qit’alar bo‘yicha</h4>
+          <ul class="space-y-2.5 text-sm text-slate-400">
+            <li><button onclick="filterByContinentAndScroll('Osiyo')" class="hover:text-teal-400 transition-colors">Osiyo davlatlari</button></li>
+            <li><button onclick="filterByContinentAndScroll('Yevropa')" class="hover:text-teal-400 transition-colors">Yevropa davlatlari</button></li>
+            <li><button onclick="filterByContinentAndScroll('Afrika')" class="hover:text-teal-400 transition-colors">Afrika davlatlari</button></li>
+            <li><button onclick="filterByContinentAndScroll('Shimoliy Amerika')" class="hover:text-teal-400 transition-colors">Shimoliy Amerika</button></li>
+            <li><button onclick="filterByContinentAndScroll('Janubiy Amerika')" class="hover:text-teal-400 transition-colors">Janubiy Amerika</button></li>
+            <li><button onclick="filterByContinentAndScroll('Okeaniya')" class="hover:text-teal-400 transition-colors">Okeaniya davlatlari</button></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <p>© 2026 TravelMap. Barcha huquqlar himoyalangan. "Explore the World. Discover Your Story."</p>
+        <p>Ma’lumotlar manbasi: BMT va Jahon banki ochiq ma’lumotlar bazasi (2024–2025).</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== FULL COUNTRY DETAILS MODAL ==================== -->
+  <div id="country-detail-modal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm modal-backdrop p-3 sm:p-6">
+    <div class="max-w-5xl mx-auto my-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden modal-panel">
+      <div id="country-modal-content">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DESTINATION DETAIL / LIGHTBOX MODAL ==================== -->
+  <div id="destination-detail-modal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm modal-backdrop p-3 sm:p-6 flex items-center justify-center">
+    <div class="max-w-2xl w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden modal-panel">
+      <div id="destination-modal-content">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GLOBAL COMMAND SEARCH MODAL ==================== -->
+  <div id="global-search-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm modal-backdrop p-4 sm:pt-20">
+    <div class="max-w-2xl mx-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden modal-panel">
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-3">
+        <i class="fa-solid fa-magnifying-glass text-blue-600 text-lg pl-1"></i>
+        <input
+          id="global-search-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Davlat, poytaxt, qit'a yoki mashhur obidani qidiring..."
+          class="w-full bg-transparent text-base focus:outline-none"
+        />
+        <button id="global-search-clear" class="hidden text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800">
+          Tozalash
+        </button>
+        <button id="close-search-modal" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="global-search-body" class="p-4 max-h-[65vh] overflow-y-auto space-y-4">
+        <!-- Recent history & live results -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== BACK TO TOP BUTTON ==================== -->
+  <button id="back-to-top" aria-label="Yuqoriga qaytish"
+    class="hidden fixed bottom-6 left-6 z-40 w-11 h-11 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/30 items-center justify-center transition-all hover:-translate-y-1">
+    <i class="fa-solid fa-arrow-up"></i>
+  </button>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC (script.js) ==================== -->
+  <script id="travelmap-script">
+    /* ==========================================================================
+       TRAVELMAP — INTERACTIVE WORLD TRAVEL EXPLORER (script.js)
+       Complete Database of 195 UN Countries, Curated Destinations, D3 World Map,
+       Live Search, LocalStorage Favorites & Trip Planner
+       ========================================================================== */
+
+    // --------------------------------------------------------------------------
+    // 1. FEATURED COUNTRIES WITH RICH UZBEK PROFILES & 5+ DESTINATIONS EACH
+    // --------------------------------------------------------------------------
+    const FEATURED_COUNTRIES = {
+      UZB: {
+        iso: 'UZB',
+        numId: '860',
+        nameUz: "O‘zbekiston",
+        nameEn: "Uzbekistan",
+        flag: "🇺🇿",
+        capital: "Toshkent",
+        continent: "Osiyo",
+        population: "37,5 mln (Statistika agentligi, 2025)",
+        language: "O‘zbek tili",
+        currency: "O‘zbek so‘mi (UZS)",
+        heroImg: "https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?auto=format&fit=crop&w=1400&q=80",
+        description: "Markaziy Osiyoning qoq markazida joylashgan, Buyuk Ipak yo‘lining eng muhim chorrahasi bo‘lgan qadimiy sivilizatsiya beshigi.",
+        culture: "O‘zbek madaniyati mehmondo‘stlik, maqom san’ati, kulolchilik, zardo‘zlik va boy pazandachilik an’analari (palov, somsa, non) bilan mashhur.",
+        nature: "Qizilqum cho‘li, Tyan-Shan va Hisor tog‘ tizmalari, Chimyondagi go‘zal vodiylar va Orolbo‘yi tabiat landshaftlari.",
+        climate: "Keskin kontinental iqlim; bahor (aprel–may) va kuz (sentyabr–oktyabr) sayohat uchun eng qulay fasllardir.",
+        bestTime: "Aprel – May va Sentyabr – Oktyabr",
+        budget: "$40 – $90 / kuniga",
+        transport: "Afrosiyob tezyurar poyezdlari (Toshkent–Samarqand–Buxoro–Xiva), metro va zamonaviy ichki aviaqatnovlar.",
+        tips: "Registon va Ichan-Qal’ani tong saharda ziyorat qiling; milliy bozorlarda savdolashish odatiy hol.",
+        destinations: [
+          {
+            name: "Registon maydoni",
+            location: "Samarqand",
+            img: "https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?auto=format&fit=crop&w=900&q=80",
+            desc: "Ulug‘bek, Sherdor va Tillakori madrasalaridan iborat jahonga mashhur me’moriy ansambl."
+          },
+          {
+            name: "Ichan-Qal’a majmuasi",
+            location: "Xiva",
+            img: "https://images.unsplash.com/photo-1622308644420-b20142dc993c?auto=format&fit=crop&w=900&q=80",
+            desc: "Ochiq osmon ostidagi tirik muzey-shahar, UNESCO Butunjahon merosi obyekti."
+          },
+          {
+            name: "Poi Kalon ansambli",
+            location: "Buxoro",
+            img: "https://images.unsplash.com/photo-1580674684081-7617fbf3d745?auto=format&fit=crop&w=900&q=80",
+            desc: "XII asrga oid Minorai Kalon, Masjidi Kalon va Mir Arab madrasasi."
+          },
+          {
+            name: "Amirsoy va Chimyon tog‘lari",
+            location: "Toshkent viloyati",
+            img: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=80",
+            desc: "Yilning to‘rt faslida faoliyat yurituvchi zamonaviy tog‘-chang‘i va ekoturizm maskani."
+          },
+          {
+            name: "Shohi Zinda majmuasi",
+            location: "Samarqand",
+            img: "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=900&q=80",
+            desc: "Moviy koshinlar bilan bezatilgan Temuriylar davri maqbaralari xiyoboni."
+          }
+        ]
+      },
+      FRA: {
+        iso: 'FRA',
+        numId: '250',
+        nameUz: "Fransiya",
+        nameEn: "France",
+        flag: "🇫🇷",
+        capital: "Parij",
+        continent: "Yevropa",
+        population: "68,4 mln (INSEE, 2025)",
+        language: "Fransuz tili",
+        currency: "Yevro (EUR €)",
+        heroImg: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1400&q=80",
+        description: "San’at, yuqori moda, gastronomiya va boy tarixiy merosga ega G‘arbiy Yevropaning eng ko‘p sayyoh tashrif buyuradigan davlati.",
+        culture: "Luvr muzeyi, impressionizm rassomlari, fransuz adabiyoti va UNESCO merosi sanalgan oshxona madaniyati.",
+        nature: "Monblan cho‘qqisi (Alp tog‘lari), Kot-d’Azur (Moviy sohil), Provans lavanda dalalari va Luara vodiysi.",
+        climate: "Mo‘tadil dengiz va O‘rta yer dengizi iqlimi; may–iyun va sentyabr oylari eng maqbul.",
+        bestTime: "Aprel – Iyun va Sentyabr – Oktyabr",
+        budget: "$130 – $260 / kuniga",
+        transport: "TGV tezyurar poyezdlari va Parij metropoliten tarmog‘i.",
+        tips: "Muzey chiptalarini oldindan onlayn band qiling; do‘konlarga kirganda 'Bonjour' deb salomlashish muhim.",
+        destinations: [
+          {
+            name: "Eyfel minorasi",
+            location: "Parij",
+            img: "https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?auto=format&fit=crop&w=900&q=80",
+            desc: "1889-yilda qurilgan Parijning bosh ramzi va 330 metrli temir me’moriy durdona."
+          },
+          {
+            name: "Luvr muzeyi",
+            location: "Parij",
+            img: "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&w=900&q=80",
+            desc: "Dunyoning eng yirik san’at muzeyi va Mona Liza asari saqlanadigan maskan."
+          },
+          {
+            name: "Mon-Sen-Mishel",
+            location: "Normandiya",
+            img: "https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?auto=format&fit=crop&w=900&q=80",
+            desc: "Suv ko‘tarilishi bilan orolga aylanuvchi qadimiy qal’a-abbatlik."
+          },
+          {
+            name: "Moviy sohil (Nitssa)",
+            location: "Kot-d’Azur",
+            img: "https://images.unsplash.com/photo-1533105079780-92b9be482077?auto=format&fit=crop&w=900&q=80",
+            desc: "O‘rta yer dengizi bo‘yidagi quyoshli kurortlar va feruza rangli ko‘rfazlar."
+          },
+          {
+            name: "Versal saroyi",
+            location: "Versal",
+            img: "https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?auto=format&fit=crop&w=900&q=80",
+            desc: "Fransiya qirollarining muhtasham qarorgohi va Ko‘zgular zali."
+          }
+        ]
+      },
+      ITA: {
+        iso: 'ITA',
+        numId: '380',
+        nameUz: "Italiya",
+        nameEn: "Italy",
+        flag: "🇮🇹",
+        capital: "Rim",
+        continent: "Yevropa",
+        population: "58,9 mln (ISTAT, 2025)",
+        language: "Italyan tili",
+        currency: "Yevro (EUR €)",
+        heroImg: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=1400&q=80",
+        description: "Rim imperiyasi merosi, Uyg‘onish davri san’ati, betakror qirg‘oqlar va jahon pazandachilik san’ati vatani.",
+        culture: "Operadan tortib Mikelanjelo va Leonardo da Vinchi asarlarigacha, har bir shaharda ming yillik tarix.",
+        nature: "Dolomit tog‘lari, Komo ko‘li, Amalfi qirg‘oqlari va Sitsiliya oroli.",
+        climate: "O‘rta yer dengizi iqlimi; yozi issiq, bahor va kuzi yumshoq.",
+        bestTime: "Aprel – Iyun va Sentyabr – Oktyabr",
+        budget: "$120 – $230 / kuniga",
+        transport: "Frecciarossa va Italo tezyurar poyezdlari yirik shaharlarni bog‘laydi.",
+        tips: "Poyezd chiptalarini avvalroq sotib olish narxni 40% gacha tejaydi.",
+        destinations: [
+          {
+            name: "Kolizey amfiteatri",
+            location: "Rim",
+            img: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=900&q=80",
+            desc: "Qadimgi Rimning eng yirik amfiteatri va dunyoning yangi yetti mo‘jizasidan biri."
+          },
+          {
+            name: "Venetsiya kanallari",
+            location: "Venetsiya",
+            img: "https://images.unsplash.com/photo-1514890547357-a9ee288728e0?auto=format&fit=crop&w=900&q=80",
+            desc: "Suv ustida qurilgan romantik shahar, Katta kanal va San-Marko maydoni."
+          },
+          {
+            name: "Amalfi sohili",
+            location: "Kampaniya",
+            img: "https://images.unsplash.com/photo-1533676802871-eca1ae998cd5?auto=format&fit=crop&w=900&q=80",
+            desc: "Qoyalar bag‘rida joylashgan rang-barang qishloqlar va tiniq dengiz."
+          },
+          {
+            name: "Florensiya sobori (Duomo)",
+            location: "Florensiya",
+            img: "https://images.unsplash.com/photo-1541370976299-4d24ebbc9077?auto=format&fit=crop&w=900&q=80",
+            desc: "Uyg‘onish davri me’morchiligining cho‘qqisi — Santa-Mariya-del-Fyore."
+          },
+          {
+            name: "Dolomit tog‘lari",
+            location: "Shimoliy Italiya",
+            img: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=900&q=80",
+            desc: "Alp tog‘larining eng hayratlanarli qoyali cho‘qqilari va tog‘ ko‘llari."
+          }
+        ]
+      },
+      ARE: {
+        iso: 'ARE',
+        numId: '784',
+        nameUz: "Birlashgan Arab Amirliklari",
+        nameEn: "United Arab Emirates",
+        flag: "🇦🇪",
+        capital: "Abu-Dabi",
+        continent: "Osiyo",
+        population: "10,6 mln (FCSC, 2024)",
+        language: "Arab tili",
+        currency: "BAA dirhami (AED)",
+        heroImg: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=1400&q=80",
+        description: "Kelajak me’morchiligi, osmono‘par binolar, hashamatli dam olish maskanlari va arab sahrosi an’analari uyg‘unlashgan davlat.",
+        culture: "An’anaviy arab mehmondo‘stligi, lochin ovi, marvarid qidirish tarixi va ultra-zamonaviy san’at muzeylari.",
+        nature: "Rub al-Xali qum sahrolari, Fors ko‘rfazi sohili va Xajar tog‘lari.",
+        climate: "Subtropik cho‘l iqlimi; noyabrdan martgacha ob-havo juda yoqimli (22–28°C).",
+        bestTime: "Noyabr – Mart",
+        budget: "$140 – $300 / kuniga",
+        transport: "Dubay avtomatlashtirilgan metrosi, taksi va zamonaviy avtobuslar.",
+        tips: "Jamoat joylarida mahalliy madaniyat va kiyinish qoidalariga hurmat bilan yondashing.",
+        destinations: [
+          {
+            name: "Burj Xalifa",
+            location: "Dubay",
+            img: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=900&q=80",
+            desc: "828 metr balandlikka ega dunyodagi eng baland bino va tomosha maydonchasi."
+          },
+          {
+            name: "Shayx Zayd katta masjidi",
+            location: "Abu-Dabi",
+            img: "https://images.unsplash.com/photo-1546412414-e1885259563a?auto=format&fit=crop&w=900&q=80",
+            desc: "Oq marmardan qurilgan muhtasham islom me’morchiligi durdonasi."
+          },
+          {
+            name: "Kelajak muzeyi (Museum of the Future)",
+            location: "Dubay",
+            img: "https://images.unsplash.com/photo-1582672060674-bc2bd808a8b5?auto=format&fit=crop&w=900&q=80",
+            desc: "Arab xattotligi bilan bezatilgan futuristik innovatsiyalar markazi."
+          },
+          {
+            name: "Palm Jumeirah oroli",
+            location: "Dubay",
+            img: "https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=900&q=80",
+            desc: "Palma daraxti shaklidagi sun’iy orol va kurort majmualari."
+          },
+          {
+            name: "Abu-Dabi Luvr muzeyi",
+            location: "Saadiyat oroli",
+            img: "https://images.unsplash.com/photo-1578895101408-1a36b834405b?auto=format&fit=crop&w=900&q=80",
+            desc: "Suv ustida suzib turgandek ko‘rinuvchi gumbazli jahon san’at muzeyi."
+          }
+        ]
+      },
+      JPN: {
+        iso: 'JPN',
+        numId: '392',
+        nameUz: "Yaponiya",
+        nameEn: "Japan",
+        flag: "🇯🇵",
+        capital: "Tokio",
+        continent: "Osiyo",
+        population: "123,8 mln (Yaponiya Statistika byurosi, 2025)",
+        language: "Yapon tili",
+        currency: "Yapon iyenasi (JPY ¥)",
+        heroImg: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1400&q=80",
+        description: "Qadimiy ibodatxonalar, sakura gullari va yuqori texnologiyali megapolislar mukammal uyg‘unlashgan orol-davlat.",
+        culture: "Choy marosimi, origami, anime, samurai an’analari va yuksak tartib-intizom madaniyati.",
+        nature: "Muqaddas Fudzi tog‘i, Xokkaydo qorli manzaralari va Arashiyama bambuk o‘rmoni.",
+        climate: "To‘rt fasl aniq namoyon bo‘ladi; bahorda sakura (mart–aprel), kuzda qizil barglar (noyabr) mavsumi.",
+        bestTime: "Mart – May va Oktyabr – Noyabr",
+        budget: "$110 – $210 / kuniga",
+        transport: "Shinkansen tezyurar poyezdlari va IC transport kartalari (Suica/Pasmo).",
+        tips: "Naqd pul (iyena) olib yuring; poyezdlarda baland ovozda gaplashmaslik tavsiya etiladi.",
+        destinations: [
+          {
+            name: "Tokio Shibuya va Shinjuku",
+            location: "Tokio",
+            img: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=900&q=80",
+            desc: "Neon chiroqlar, zamonaviy osmono‘par binolar va dunyodagi eng gavjum piyodalar o‘tish joyi."
+          },
+          {
+            name: "Fushimi Inari ibodatxonasi",
+            location: "Kioto",
+            img: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=80",
+            desc: "Minglab qizil torii darvozalaridan iborat muqaddas tog‘ yo‘lagi."
+          },
+          {
+            name: "Fudzi tog‘i (Mount Fuji)",
+            location: "Xonsyu oroli",
+            img: "https://images.unsplash.com/photo-1490806843957-31f4c9a91c65?auto=format&fit=crop&w=900&q=80",
+            desc: "Yaponiyaning eng baland (3776 m) qorli cho‘qqisi va milliy ramzi."
+          },
+          {
+            name: "Arashiyama bambuk o‘rmoni",
+            location: "Kioto",
+            img: "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=900&q=80",
+            desc: "Osmono‘par yashil bambuklar orasidan o‘tuvchi sokin sayr yo‘lagi."
+          },
+          {
+            name: "Osaka qal’asi",
+            location: "Osaka",
+            img: "https://images.unsplash.com/photo-1590559899731-a382839e5549?auto=format&fit=crop&w=900&q=80",
+            desc: "XVI asrda bunyod etilgan tarixiy qal’a va sakura bog‘i."
+          }
+        ]
+      },
+      TUR: {
+        iso: 'TUR',
+        numId: '792',
+        nameUz: "Turkiya",
+        nameEn: "Türkiye",
+        flag: "🇹🇷",
+        capital: "Anqara",
+        continent: "Osiyo",
+        population: "85,6 mln (TÜİK, 2025)",
+        language: "Turk tili",
+        currency: "Turk lirasi (TRY ₺)",
+        heroImg: "https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=1400&q=80",
+        description: "Yevropa va Osiyo qit’alarini bog‘lovchi, boy Usmonli va Vizantiya merosi hamda O‘rta yer dengizi sohillariga ega davlat.",
+        culture: "Turk choyi va qahvasi, sharqona bozorlar, mehmondo‘stlik va boy tarixiy me’morchilik.",
+        nature: "Kappadokiya peri mo‘rilari, Pamukkale travertinlari, Antaliya va Egey dengizi ko‘rfazlari.",
+        climate: "Sohilbo‘yida O‘rta yer dengizi iqlimi, markaziy qismida kontinental iqlim.",
+        bestTime: "Aprel – Iyun va Sentyabr – Noyabr",
+        budget: "$65 – $140 / kuniga",
+        transport: "Istanbul tramvaylari, paromlar va keng ichki aviaqatnov tarmog‘i.",
+        tips: "Istanbulkart transport kartasini oling; Kappadokiyada havo shari parvozini oldindan band qiling.",
+        destinations: [
+          {
+            name: "Kappadokiya vodiysi",
+            location: "Nevshehir",
+            img: "https://images.unsplash.com/photo-1641128324972-af3212f0f6bd?auto=format&fit=crop&w=900&q=80",
+            desc: "Tong saharda yuzlab havo sharlari parvoz qiladigan ertaknamo qoyalar diyori."
+          },
+          {
+            name: "Aya Sofya va Sultonahmad",
+            location: "Istanbul",
+            img: "https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=80",
+            desc: "1500 yillik tarixga ega me’moriy mo‘jiza va Moviy masjid majmuasi."
+          },
+          {
+            name: "Pamukkale travertinlari",
+            location: "Denizli",
+            img: "https://images.unsplash.com/photo-1589561454226-796a8aa89b05?auto=format&fit=crop&w=900&q=80",
+            desc: "Oq kalsiy terassalari va issiq mineral buloqlardan iborat tabiat mo‘jizasi."
+          },
+          {
+            name: "Oludeniz (Moviy laguna)",
+            location: "Fethiye",
+            img: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80",
+            desc: "Paraplanda uchish va suzish uchun dunyodagi eng go‘zal sohillardan biri."
+          },
+          {
+            name: "Efes qadimiy shahri",
+            location: "Izmir",
+            img: "https://images.unsplash.com/photo-1565008576549-57569a49371d?auto=format&fit=crop&w=900&q=80",
+            desc: "Selsiy kutubxonasi va qadimiy antik teatr joylashgan arxeologik majmua."
+          }
+        ]
+      },
+      USA: {
+        iso: 'USA',
+        numId: '840',
+        nameUz: "Amerika Qo‘shma Shtatlari",
+        nameEn: "United States",
+        flag: "🇺🇸",
+        capital: "Vashington",
+        continent: "Shimoliy Amerika",
+        population: "336,8 mln (AQSh Aholini ro‘yxatga olish byurosi, 2025)",
+        language: "Ingliz tili",
+        currency: "AQSh dollari (USD $)",
+        heroImg: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=1400&q=80",
+        description: "Ulkan milliy bog‘lar, jahon moliya va madaniyat markazlari hamda xilma-xil landshaftlarga ega mamlakat.",
+        culture: "Gollivud kino sanoati, Brodvey teatrlari, jazz va rok musiqasi hamda ko‘p madaniyatli jamiyat.",
+        nature: "Katta Kanyon (Grand Canyon), Yelloustoun, Yosemiti milliy bog‘i va Gavayi orollari.",
+        climate: "Mintaqaga qarab turlicha: Alyaskadan tortib Florida tropiklarigacha.",
+        bestTime: "May – Sentyabr",
+        budget: "$150 – $320 / kuniga",
+        transport: "Ichki aviaqatnovlar, avtomobil ijarasi va Nyu-York metrosi.",
+        tips: "Restoran va xizmat ko‘rsatish sohasida 15–20% choychaqa (tip) berish odatiy qoida.",
+        destinations: [
+          {
+            name: "Nyu-York (Manhetten)",
+            location: "Nyu-York",
+            img: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=900&q=80",
+            desc: "Tayms-skver, Markaziy bog‘ va Ozodlik haykali joylashgan dunyo metropolisi."
+          },
+          {
+            name: "Katta Kanyon (Grand Canyon)",
+            location: "Arizona",
+            img: "https://images.unsplash.com/photo-1474044159687-1ee9f3a51722?auto=format&fit=crop&w=900&q=80",
+            desc: "Kolorado daryosi million yillar davomida hosil qilgan ulkan tabiiy dara."
+          },
+          {
+            name: "Oltin Darvoza ko‘prigi",
+            location: "San-Fransisko",
+            img: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?auto=format&fit=crop&w=900&q=80",
+            desc: "Tumanli ko‘rfaz uzra qad rostlagan afsonaviy qizil osma ko‘prik."
+          },
+          {
+            name: "Yosemiti milliy bog‘i",
+            location: "Kaliforniya",
+            img: "https://images.unsplash.com/photo-1426604966848-d7adac402bff?auto=format&fit=crop&w=900&q=80",
+            desc: "Ulkan granit qoyalar, sharsharalar va qadimiy sekvoyya daraxtlari."
+          },
+          {
+            name: "Vashington Milliy xiyoboni",
+            location: "Vashington",
+            img: "https://images.unsplash.com/photo-1501466044931-62695aada8e9?auto=format&fit=crop&w=900&q=80",
+            desc: "Linkoln memoriali, Kapitoliy va bepul Smitson muzeylari majmuasi."
+          }
+        ]
+      },
+      IND: {
+        iso: 'IND',
+        numId: '356',
+        nameUz: "Hindiston",
+        nameEn: "India",
+        flag: "🇮🇳",
+        capital: "Nyu-Dehli",
+        continent: "Osiyo",
+        population: "1,44 mlrd (BMT aholi fondi, 2025)",
+        language: "Hind va ingliz tillari",
+        currency: "Hind rupiyasi (INR ₹)",
+        heroImg: "https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=1400&q=80",
+        description: "Ming yillik sivilizatsiyalar, rang-barang festivallar, Himolay cho‘qqilari va me’moriy mo‘jizalar diyori.",
+        culture: "Yoga va ayurveda vatani, Bollivud kinosi, boy ziravorli taomlar va qadimiy raqs san’ati.",
+        nature: "Himolay tog‘lari, Kerala tropik kanallari, Tar cho‘li va Goa sohillari.",
+        climate: "Musson iqlimi; oktyabrdan martgacha sayohat uchun eng qulay davr.",
+        bestTime: "Oktyabr – Mart",
+        budget: "$35 – $85 / kuniga",
+        transport: "Hindiston temir yo‘llari, metro va mahalliy rikshalar.",
+        tips: "Faqat qadoqlangan suv iching va ibodatxonalarga kirishda poyabzalni yeching.",
+        destinations: [
+          {
+            name: "Toj Mahal",
+            location: "Agra",
+            img: "https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=900&q=80",
+            desc: "Oq marmardan bunyod etilgan sevgi ramzi va dunyoning yetti mo‘jizasidan biri."
+          },
+          {
+            name: "Hawa Mahal (Shamollar saroyi)",
+            location: "Jaypur",
+            img: "https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=900&q=80",
+            desc: "Pushti shahar Jaypurdagi 953 ta kichik derazali noyob saroy."
+          },
+          {
+            name: "Kerala Backwaters",
+            location: "Alleppey",
+            img: "https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=900&q=80",
+            desc: "Palma daraxtlari bilan o‘ralgan sokin suv kanallari va an’anaviy qayiq-uylar."
+          },
+          {
+            name: "Varanasi Gang sohili",
+            location: "Varanasi",
+            img: "https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=900&q=80",
+            desc: "Dunyodagi eng qadimiy uzluksiz yashab kelinayotgan muqaddas shaharlardan biri."
+          },
+          {
+            name: "Ladax (Pangong ko‘li)",
+            location: "Himolay",
+            img: "https://images.unsplash.com/photo-1506038634487-60a69ae4b7b1?auto=format&fit=crop&w=900&q=80",
+            desc: "4200 metr balandlikda joylashgan tiniq moviy tog‘ ko‘li."
+          }
+        ]
+      },
+      CHN: {
+        iso: 'CHN',
+        numId: '156',
+        nameUz: "Xitoy",
+        nameEn: "China",
+        flag: "🇨🇳",
+        capital: "Pekin",
+        continent: "Osiyo",
+        population: "1,41 mlrd (Xitoy Milliy statistika byurosi, 2025)",
+        language: "Xitoy tili (Mandarin)",
+        currency: "Xitoy yuani (CNY ¥)",
+        heroImg: "https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=1400&q=80",
+        description: "Besh ming yillik tarix, Buyuk Xitoy devori va tezkor zamonaviy taraqqiyotni o‘zida mujassam etgan ulkan davlat.",
+        culture: "Xattotlik, choy madaniyati, kung-fu, ipakchilik va an’anaviy Bahor bayrami.",
+        nature: "Chjanszyatsze ustunsimon qoyalari, Guylin karst tog‘lari va Tibet platosi.",
+        climate: "Xilma-xil iqlim mintaqalari; bahor va kuz eng maqbul mavsum.",
+        bestTime: "Aprel – May va Sentyabr – Oktyabr",
+        budget: "$60 – $130 / kuniga",
+        transport: "Dunyodagi eng yirik tezyurar poyezdlar tarmog‘i.",
+        tips: "Alipay yoki WeChat Pay ilovalarini xalqaro kartaga ulab olish to‘lovlarni osonlashtiradi.",
+        destinations: [
+          {
+            name: "Buyuk Xitoy devori",
+            location: "Pekin yaqinida",
+            img: "https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=900&q=80",
+            desc: "Tog‘ tizmalari bo‘ylab 21 ming km dan ortiq cho‘zilgan tarixiy mudofaa inshooti."
+          },
+          {
+            name: "Chjanszyatsze milliy bog‘i",
+            location: "Xunan",
+            img: "https://images.unsplash.com/photo-1513415277900-a62401e19be4?auto=format&fit=crop&w=900&q=80",
+            desc: "Bulutlar orasiga bo‘y cho‘zgan noyob qumtosh ustunlar."
+          },
+          {
+            name: "Shanxay Pudong osmono‘parlari",
+            location: "Shanxay",
+            img: "https://images.unsplash.com/photo-1545893835-abaa50cbe628?auto=format&fit=crop&w=900&q=80",
+            desc: "Xuanpu daryosi bo‘yidagi zamonaviy futuristik minoralar."
+          },
+          {
+            name: "Taqiqlangan shahar",
+            location: "Pekin",
+            img: "https://images.unsplash.com/photo-1584646098378-0874589d76b1?auto=format&fit=crop&w=900&q=80",
+            desc: "Min va Sin sulolalari imperatorlarining 980 binodan iborat saroy majmuasi."
+          },
+          {
+            name: "Li daryosi va Guylin",
+            location: "Guansi",
+            img: "https://images.unsplash.com/photo-1537531383496-f4749b8032cf?auto=format&fit=crop&w=900&q=80",
+            desc: "An’anaviy xitoy rasmlarida tasvirlangan yashil karst tepaliklari."
+          }
+        ]
+      },
+      CHE: {
+        iso: 'CHE',
+        numId: '756',
+        nameUz: "Shveytsariya",
+        nameEn: "Switzerland",
+        flag: "🇨🇭",
+        capital: "Bern",
+        continent: "Yevropa",
+        population: "8,9 mln (FSO, 2025)",
+        language: "Nemis, fransuz, italyan, retoroman",
+        currency: "Shveytsariya franki (CHF)",
+        heroImg: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=1400&q=80",
+        description: "Alp tog‘larining eng baland cho‘qqilari, billur ko‘llar, aniqlik va yuqori turmush darajasi bilan tanilgan davlat.",
+        culture: "Soatsozlik san’ati, shokolad va pishloq tayyorlash an’analari hamda to‘rt til uyg‘unligi.",
+        nature: "Matterhorn cho‘qqisi, Interlaken vodiysi, Lyutsern va Jeneva ko‘llari.",
+        climate: "Mo‘tadil Alp iqlimi; qishda chang‘i sporti, yozda piyoda sayrlar uchun ideal.",
+        bestTime: "Iyun – Sentyabr va Dekabr – Mart",
+        budget: "$180 – $350 / kuniga",
+        transport: "Swiss Travel Pass orqali panoramali poyezdlar va kemalar.",
+        tips: "Glacier Express panoramali poyezdida sayohat qilish unutilmas taassurot qoldiradi.",
+        destinations: [
+          {
+            name: "Matterhorn va Zermatt",
+            location: "Valais",
+            img: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=900&q=80",
+            desc: "Piramida shaklidagi mashhur Alp cho‘qqisi va avtomobilsiz tog‘ kurorti."
+          },
+          {
+            name: "Lauterbrunnen sharsharalar vodiysi",
+            location: "Bern Oberland",
+            img: "https://images.unsplash.com/photo-1527668752968-14dc70a27c95?auto=format&fit=crop&w=900&q=80",
+            desc: "72 ta sharshara oqib tushadigan ertaknamo yashil vodiy."
+          },
+          {
+            name: "Lyutsern va Kapellbrücke ko‘prigi",
+            location: "Lyutsern",
+            img: "https://images.unsplash.com/photo-1515488764276-beab7607c1e6?auto=format&fit=crop&w=900&q=80",
+            desc: "XIV asr yog‘och ko‘prigi va tog‘lar bilan o‘ralgan tiniq ko‘l."
+          },
+          {
+            name: "Yungfrauyox (Yevropa cho‘qqisi)",
+            location: "Interlaken",
+            img: "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=900&q=80",
+            desc: "3454 metr balandlikda joylashgan Yevropadagi eng baland temir yo‘l vokzali."
+          },
+          {
+            name: "Jeneva ko‘li va Jet d’Eau",
+            location: "Jeneva",
+            img: "https://images.unsplash.com/photo-1573108724029-4c46571d6490?auto=format&fit=crop&w=900&q=80",
+            desc: "140 metr balandlikka otiluvchi favvora va xalqaro diplomatiya markazi."
+          }
+        ]
+      },
+      EGY: {
+        iso: 'EGY',
+        numId: '818',
+        nameUz: "Misr",
+        nameEn: "Egypt",
+        flag: "🇪🇬",
+        capital: "Qohira",
+        continent: "Afrika",
+        population: "114,5 mln (CAPMAS, 2025)",
+        language: "Arab tili",
+        currency: "Misr funti (EGP)",
+        heroImg: "https://images.unsplash.com/photo-1503177119275-0aa32b3a9368?auto=format&fit=crop&w=1400&q=80",
+        description: "Fir’avnlar sivilizatsiyasi, Nil daryosi va Qizil dengiz marjon riflariga ega qadimiy davlat.",
+        culture: "5000 yillik qadimgi Misr yozuvlari, ibodatxonalar va zamonaviy arab madaniyati.",
+        nature: "Nil vodiysi, Sahroi Kabir va Sharm-ash-Shayx marjon qoyalari.",
+        climate: "Issiq cho‘l iqlimi; oktyabrdan aprelgacha eng qulay fasl.",
+        bestTime: "Oktyabr – Aprel",
+        budget: "$45 – $100 / kuniga",
+        transport: "Ichki aviaqatnovlar, Nil kruiz kemalari va taksi.",
+        tips: "Piramidalarga ertalab soat 8:00 da boring — issiq va gavjumlikdan qochasiz.",
+        destinations: [
+          {
+            name: "Giza piramidalari va Sfinks",
+            location: "Giza",
+            img: "https://images.unsplash.com/photo-1503177119275-0aa32b3a9368?auto=format&fit=crop&w=900&q=80",
+            desc: "Qadimgi dunyoning yetti mo‘jizasidan saqlanib qolgan yagona obida."
+          },
+          {
+            name: "Karnak ibodatxonasi",
+            location: "Luksor",
+            img: "https://images.unsplash.com/photo-1568322445389-f64ac2515020?auto=format&fit=crop&w=900&q=80",
+            desc: "Ulkan ustunlar zaliga ega qadimgi Misrning eng yirik diniy majmuasi."
+          },
+          {
+            name: "Abu Simbel ibodatxonalari",
+            location: "Asvon",
+            img: "https://images.unsplash.com/photo-1553913861-c0fddf2619ee?auto=format&fit=crop&w=900&q=80",
+            desc: "Qoya ichiga o‘yib ishlangan Ramses II ning ulkan haykallari."
+          },
+          {
+            name: "Sharm-ash-Shayx marjon riflari",
+            location: "Sinay yarim oroli",
+            img: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=900&q=80",
+            desc: "Dayving va suv osti dunyosini tomosha qilish uchun jahon darajasidagi kurort."
+          },
+          {
+            name: "Katta Misr muzeyi",
+            location: "Qohira",
+            img: "https://images.unsplash.com/photo-1572252009286-268acec5ca0a?auto=format&fit=crop&w=900&q=80",
+            desc: "Tutanxamon xazinalari jamlangan eng yirik arxeologik muzey."
+          }
+        ]
+      }
+    };
+
+    // --------------------------------------------------------------------------
+    // 2. COMPLETE DATABASE OF ALL 195 UN-RECOGNIZED COUNTRIES BY CONTINENT
+    // Format: [iso, numId, nameUz, nameEn, flag, capital, continent, pop, lang, currency]
+    // --------------------------------------------------------------------------
+    const ALL_COUNTRIES_RAW = [
+      // OSIYO (48 davlat)
+      ["AFG","004","Afg‘oniston","Afghanistan","🇦🇫","Kobul","Osiyo","42,2 mln (BMT, 2024)","Pushtu, Dariy","Afg‘oni (AFN)"],
+      ["ARM","051","Armaniston","Armenia","🇦🇲","Yerevan","Osiyo","3,0 mln (2024)","Arman tili","Dram (AMD)"],
+      ["AZE","031","Ozarbayjon","Azerbaijan","🇦🇿","Boku","Osiyo","10,2 mln (2024)","Ozarbayjon tili","Manat (AZN)"],
+      ["BHR","048","Bahrayn","Bahrain","🇧🇭","Manama","Osiyo","1,6 mln (2024)","Arab tili","Bahrayn dinori (BHD)"],
+      ["BGD","050","Bangladesh","Bangladesh","🇧🇩","Dakka","Osiyo","173,5 mln (2024)","Bengal tili","Taka (BDT)"],
+      ["BTN","064","Butan","Bhutan","🇧🇹","Thimphu","Osiyo","0,79 mln (2024)","Dzongkha","Ngultrum (BTN)"],
+      ["BRN","096","Bruney","Brunei","🇧🇳","Bandar-Seri-Begavan","Osiyo","0,45 mln (2024)","Malay tili","Bruney dollari (BND)"],
+      ["KHM","116","Kambodja","Cambodia","🇰🇭","Pnompen","Osiyo","17,1 mln (2024)","Kxmer tili","Riel (KHR)"],
+      ["CHN","156","Xitoy","China","🇨🇳","Pekin","Osiyo","1,41 mlrd (2025)","Xitoy tili","Yuan (CNY)"],
+      ["CYP","196","Kipr","Cyprus","🇨🇾","Nikosiya","Osiyo","1,3 mln (2024)","Grek, Turk","Yevro (EUR)"],
+      ["GEO","268","Gruziya","Georgia","🇬🇪","Tbilisi","Osiyo","3,7 mln (2024)","Gruzin tili","Lari (GEL)"],
+      ["IND","356","Hindiston","India","🇮🇳","Nyu-Dehli","Osiyo","1,44 mlrd (2025)","Hind, Ingliz","Rupiya (INR)"],
+      ["IDN","360","Indoneziya","Indonesia","🇮🇩","Jakarta","Osiyo","279,8 mln (2024)","Indonez tili","Rupiya (IDR)"],
+      ["IRN","364","Eron","Iran","🇮🇷","Tehron","Osiyo","89,5 mln (2024)","Fors tili","Eron riali (IRR)"],
+      ["IRQ","368","Iroq","Iraq","🇮🇶","Bag‘dod","Osiyo","45,5 mln (2024)","Arab, Kurd","Iroq dinori (IQD)"],
+      ["ISR","376","Isroil","Israel","🇮🇱","Quddus","Osiyo","9,8 mln (2024)","Ibroniy, Arab","Shekel (ILS)"],
+      ["JPN","392","Yaponiya","Japan","🇯🇵","Tokio","Osiyo","123,8 mln (2025)","Yapon tili","Iyena (JPY)"],
+      ["JOR","400","Iordaniya","Jordan","🇯🇴","Amman","Osiyo","11,4 mln (2024)","Arab tili","Iordaniya dinori (JOD)"],
+      ["KAZ","398","Qozog‘iston","Kazakhstan","🇰🇿","Ostona","Osiyo","20,2 mln (2025)","Qozoq, Rus","Tenge (KZT)"],
+      ["KWT","414","Quvayt","Kuwait","🇰🇼","Al-Quvayt","Osiyo","4,8 mln (2024)","Arab tili","Quvayt dinori (KWD)"],
+      ["KGZ","417","Qirg‘iziston","Kyrgyzstan","🇰🇬","Bishkek","Osiyo","7,2 mln (2025)","Qirg‘iz, Rus","Som (KGS)"],
+      ["LAO","418","Laos","Laos","🇱🇦","Vyentyan","Osiyo","7,7 mln (2024)","Lao tili","Kip (LAK)"],
+      ["LBN","422","Livan","Lebanon","🇱🇧","Bayrut","Osiyo","5,3 mln (2024)","Arab tili","Livan funti (LBP)"],
+      ["MYS","458","Malayziya","Malaysia","🇲🇾","Kuala-Lumpur","Osiyo","34,5 mln (2024)","Malay tili","Ringgit (MYR)"],
+      ["MDV","462","Maldiv orollari","Maldives","🇲🇻","Male","Osiyo","0,52 mln (2024)","Divexi","Rufiya (MVR)"],
+      ["MNG","496","Mo‘g‘uliston","Mongolia","🇲🇳","Ulan-Bator","Osiyo","3,5 mln (2024)","Mo‘g‘ul tili","Tugrik (MNT)"],
+      ["MMR","104","Myanma","Myanmar","🇲🇲","Neypido","Osiyo","54,8 mln (2024)","Birman tili","Kyat (MMK)"],
+      ["NPL","524","Nepal","Nepal","🇳🇵","Katmandu","Osiyo","31,1 mln (2024)","Nepal tili","Nepal rupiyasi (NPR)"],
+      ["PRK","408","Shimoliy Koreya","North Korea","🇰🇵","Pxenyan","Osiyo","26,2 mln (2024)","Koreys tili","Von (KPW)"],
+      ["OMN","512","Ummon","Oman","🇴🇲","Maskat","Osiyo","5,1 mln (2024)","Arab tili","Ummon riali (OMR)"],
+      ["PAK","586","Pokiston","Pakistan","🇵🇰","Islomobod","Osiyo","245,2 mln (2024)","Urdu, Ingliz","Pokiston rupiyasi (PKR)"],
+      ["PSE","275","Falastin","Palestine","🇵🇸","Ramalloh","Osiyo","5,5 mln (2024)","Arab tili","Shekel / Dinor"],
+      ["PHL","608","Filippin","Philippines","🇵🇭","Manila","Osiyo","118,2 mln (2024)","Filippin, Ingliz","Peso (PHP)"],
+      ["QAT","634","Qatar","Qatar","🇶🇦","Doha","Osiyo","3,0 mln (2024)","Arab tili","Qatar riali (QAR)"],
+      ["SAU","682","Saudiya Arabistoni","Saudi Arabia","🇸🇦","Ar-Riyod","Osiyo","37,2 mln (2024)","Arab tili","Saudiya riali (SAR)"],
+      ["SGP","702","Singapur","Singapore","🇸🇬","Singapur","Osiyo","6,0 mln (2024)","Ingliz, Malay, Xitoy, Tamil","Singapur dollari (SGD)"],
+      ["KOR","410","Janubiy Koreya","South Korea","🇰🇷","Seul","Osiyo","51,7 mln (2025)","Koreys tili","Janubiy Koreya voni (KRW)"],
+      ["LKA","144","Shri-Lanka","Sri Lanka","🇱🇰","Shri-Jayavardenepura-Kotte","Osiyo","22,0 mln (2024)","Singal, Tamil","Shri-Lanka rupiyasi (LKR)"],
+      ["SYR","760","Suriya","Syria","🇸🇾","Damashq","Osiyo","23,8 mln (2024)","Arab tili","Suriya funti (SYP)"],
+      ["TJK","762","Tojikiston","Tajikistan","🇹🇯","Dushanbe","Osiyo","10,3 mln (2025)","Tojik tili","Somoniy (TJS)"],
+      ["THA","764","Tailand","Thailand","🇹🇭","Bangkok","Osiyo","71,8 mln (2024)","Tay tili","Bat (THB)"],
+      ["TLS","626","Sharqiy Timor","Timor-Leste","🇹🇱","Dili","Osiyo","1,4 mln (2024)","Tetum, Portugal","AQSh dollari (USD)"],
+      ["TUR","792","Turkiya","Türkiye","🇹🇷","Anqara","Osiyo","85,6 mln (2025)","Turk tili","Turk lirasi (TRY)"],
+      ["TKM","795","Turkmaniston","Turkmenistan","🇹🇲","Ashxobod","Osiyo","7,1 mln (2024)","Turkman tili","Manat (TMT)"],
+      ["ARE","784","Birlashgan Arab Amirliklari","United Arab Emirates","🇦🇪","Abu-Dabi","Osiyo","10,6 mln (2024)","Arab tili","BAA dirhami (AED)"],
+      ["UZB","860","O‘zbekiston","Uzbekistan","🇺🇿","Toshkent","Osiyo","37,5 mln (2025)","O‘zbek tili","O‘zbek so‘mi (UZS)"],
+      ["VNM","704","Vyetnam","Vietnam","🇻🇳","Xanoy","Osiyo","100,3 mln (2024)","Vyetnam tili","Dong (VND)"],
+      ["YEM","887","Yaman","Yemen","🇾🇪","Sano","Osiyo","34,9 mln (2024)","Arab tili","Yaman riali (YER)"],
+
+      // YEVROPA (44 davlat)
+      ["ALB","008","Albaniya","Albania","🇦🇱","Tirana","Yevropa","2,8 mln (2024)","Alban tili","Lek (ALL)"],
+      ["AND","020","Andorra","Andorra","🇦🇩","Andorra-la-Velya","Yevropa","0,08 mln (2024)","Katalan tili","Yevro (EUR)"],
+      ["AUT","040","Avstriya","Austria","🇦🇹","Vena","Yevropa","9,1 mln (2024)","Nemis tili","Yevro (EUR)"],
+      ["BLR","112","Belarus","Belarus","🇧🇾","Minsk","Yevropa","9,2 mln (2024)","Belarus, Rus","Belarus rubli (BYN)"],
+      ["BEL","056","Belgiya","Belgium","🇧🇪","Bryussel","Yevropa","11,8 mln (2024)","Niderland, Fransuz, Nemis","Yevro (EUR)"],
+      ["BIH","070","Bosniya va Gersegovina","Bosnia and Herzegovina","🇧🇦","Sarayevo","Yevropa","3,2 mln (2024)","Bosniya, Xorvat, Serb","Konvertatsiya markasi (BAM)"],
+      ["BGR","100","Bolgariya","Bulgaria","🇧🇬","Sofiya","Yevropa","6,4 mln (2024)","Bolgar tili","Lev (BGN)"],
+      ["HRV","191","Xorvatiya","Croatia","🇭🇷","Zagreb","Yevropa","3,9 mln (2024)","Xorvat tili","Yevro (EUR)"],
+      ["CZE","203","Chexiya","Czechia","🇨🇿","Praga","Yevropa","10,9 mln (2024)","Chex tili","Chex kronasi (CZK)"],
+      ["DNK","208","Daniya","Denmark","🇩🇰","Kopengagen","Yevropa","6,0 mln (2024)","Dan tili","Daniya kronasi (DKK)"],
+      ["EST","233","Estoniya","Estonia","🇪🇪","Tallin","Yevropa","1,4 mln (2024)","Eston tili","Yevro (EUR)"],
+      ["FIN","246","Finlyandiya","Finland","🇫🇮","Xelsinki","Yevropa","5,6 mln (2024)","Fin, Shved","Yevro (EUR)"],
+      ["FRA","250","Fransiya","France","🇫🇷","Parij","Yevropa","68,4 mln (2025)","Fransuz tili","Yevro (EUR)"],
+      ["DEU","276","Germaniya","Germany","🇩🇪","Berlin","Yevropa","84,5 mln (2025)","Nemis tili","Yevro (EUR)"],
+      ["GRC","300","Gretsiya","Greece","🇬🇷","Afina","Yevropa","10,4 mln (2024)","Grek tili","Yevro (EUR)"],
+      ["HUN","348","Vengriya","Hungary","🇭🇺","Budapesht","Yevropa","9,6 mln (2024)","Venger tili","Forint (HUF)"],
+      ["ISL","352","Islandiya","Iceland","🇮🇸","Reykyavik","Yevropa","0,39 mln (2024)","Island tili","Island kronasi (ISK)"],
+      ["IRL","372","Irlandiya","Ireland","🇮🇪","Dublin","Yevropa","5,3 mln (2024)","Irland, Ingliz","Yevro (EUR)"],
+      ["ITA","380","Italiya","Italy","🇮🇹","Rim","Yevropa","58,9 mln (2025)","Italyan tili","Yevro (EUR)"],
+      ["LVA","428","Latviya","Latvia","🇱🇻","Riga","Yevropa","1,9 mln (2024)","Latish tili","Yevro (EUR)"],
+      ["LIE","438","Lixtenshteyn","Liechtenstein","🇱🇮","Vaduts","Yevropa","0,04 mln (2024)","Nemis tili","Shveytsariya franki (CHF)"],
+      ["LTU","440","Litva","Lithuania","🇱🇹","Vilnyus","Yevropa","2,9 mln (2024)","Litva tili","Yevro (EUR)"],
+      ["LUX","442","Lyuksemburg","Luxembourg","🇱🇺","Lyuksemburg","Yevropa","0,67 mln (2024)","Lyuksemburg, Fransuz, Nemis","Yevro (EUR)"],
+      ["MLT","470","Malta","Malta","🇲🇹","Valletta","Yevropa","0,55 mln (2024)","Malta, Ingliz","Yevro (EUR)"],
+      ["MDA","498","Moldova","Moldova","🇲🇩","Kishinyov","Yevropa","2,5 mln (2024)","Rumin tili","Moldova leyi (MDL)"],
+      ["MCO","492","Monako","Monaco","🇲🇨","Monako","Yevropa","0,04 mln (2024)","Fransuz tili","Yevro (EUR)"],
+      ["MNE","499","Chernogoriya","Montenegro","🇲🇪","Podgoritsa","Yevropa","0,62 mln (2024)","Chernogor tili","Yevro (EUR)"],
+      ["NLD","528","Niderlandiya","Netherlands","🇳🇱","Amsterdam","Yevropa","17,9 mln (2024)","Niderland tili","Yevro (EUR)"],
+      ["MKD","807","Shimoliy Makedoniya","North Macedonia","🇲🇰","Skopye","Yevropa","1,8 mln (2024)","Makedon tili","Denar (MKD)"],
+      ["NOR","578","Norvegiya","Norway","🇳🇴","Oslo","Yevropa","5,5 mln (2024)","Norveg tili","Norvegiya kronasi (NOK)"],
+      ["POL","616","Polsha","Poland","🇵🇱","Varshava","Yevropa","37,6 mln (2024)","Polyak tili","Zlotiy (PLN)"],
+      ["PRT","620","Portugaliya","Portugal","🇵🇹","Lissabon","Yevropa","10,6 mln (2024)","Portugal tili","Yevro (EUR)"],
+      ["ROU","642","Ruminiya","Romania","🇷🇴","Buxarest","Yevropa","19,0 mln (2024)","Rumin tili","Rumin leyi (RON)"],
+      ["RUS","643","Rossiya","Russia","🇷🇺","Moskva","Yevropa","146,1 mln (2024)","Rus tili","Rossiya rubli (RUB)"],
+      ["SMR","674","San-Marino","San Marino","🇸🇲","San-Marino","Yevropa","0,03 mln (2024)","Italyan tili","Yevro (EUR)"],
+      ["SRB","688","Serbiya","Serbia","🇷🇸","Belgrad","Yevropa","6,6 mln (2024)","Serb tili","Serb dinori (RSD)"],
+      ["SVK","703","Slovakiya","Slovakia","🇸🇰","Bratislava","Yevropa","5,4 mln (2024)","Slovak tili","Yevro (EUR)"],
+      ["SVN","705","Sloveniya","Slovenia","🇸🇮","Lyublyana","Yevropa","2,1 mln (2024)","Sloven tili","Yevro (EUR)"],
+      ["ESP","724","Ispaniya","Spain","🇪🇸","Madrid","Yevropa","48,6 mln (2025)","Ispan tili","Yevro (EUR)"],
+      ["SWE","752","Shvetsiya","Sweden","🇸🇪","Stokgolm","Yevropa","10,6 mln (2024)","Shved tili","Shved kronasi (SEK)"],
+      ["CHE","756","Shveytsariya","Switzerland","🇨🇭","Bern","Yevropa","8,9 mln (2025)","Nemis, Fransuz, Kalyan","Shveytsariya franki (CHF)"],
+      ["UKR","804","Ukraina","Ukraine","🇺🇦","Kiyev","Yevropa","37,0 mln (2024)","Ukrain tili","Grivna (UAH)"],
+      ["GBR","826","Buyuk Britaniya","United Kingdom","🇬🇧","London","Yevropa","68,3 mln (2024)","Ingliz tili","Funt sterling (GBP)"],
+      ["VAT","336","Vatikan","Vatican City","🇻🇦","Vatikan","Yevropa","~800 kishi (2024)","Italyan, Lotin","Yevro (EUR)"],
+
+      // AFRIKA (54 davlat)
+      ["DZA","012","Jazoir","Algeria","🇩🇿","Jazoir","Afrika","46,2 mln (2024)","Arab, Tamazight","Jazoir dinori (DZD)"],
+      ["AGO","024","Angola","Angola","🇦🇴","Luanda","Afrika","37,2 mln (2024)","Portugal tili","Kvanza (AOA)"],
+      ["BEN","204","Benin","Benin","🇧🇯","Porto-Novo","Afrika","14,1 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["BWA","072","Botsvana","Botswana","🇧🇼","Gaborone","Afrika","2,7 mln (2024)","Ingliz, Tsvana","Pula (BWP)"],
+      ["BFA","854","Burkina-Faso","Burkina Faso","🇧🇫","Uagadugu","Afrika","23,5 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["BDI","108","Burundi","Burundi","🇧🇮","Gitega","Afrika","13,6 mln (2024)","Kirundi, Fransuz","Burundi franki (BIF)"],
+      ["CPV","132","Kabo-Verde","Cabo Verde","🇨🇻","Praya","Afrika","0,60 mln (2024)","Portugal tili","Eskudo (CVE)"],
+      ["CMR","120","Kamerun","Cameroon","🇨🇲","Yaunde","Afrika","29,1 mln (2024)","Fransuz, Ingliz","CFA franki (XAF)"],
+      ["CAF","140","Markaziy Afrika Respublikasi","Central African Republic","🇨🇫","Bangi","Afrika","5,8 mln (2024)","Fransuz, Sango","CFA franki (XAF)"],
+      ["TCD","148","Chad","Chad","🇹🇩","Njamena","Afrika","18,8 mln (2024)","Fransuz, Arab","CFA franki (XAF)"],
+      ["COM","174","Komor orollari","Comoros","🇰🇲","Moroni","Afrika","0,86 mln (2024)","Komor, Arab, Fransuz","Komor franki (KMF)"],
+      ["COG","178","Kongo Respublikasi","Congo","🇨🇬","Brazzavil","Afrika","6,2 mln (2024)","Fransuz tili","CFA franki (XAF)"],
+      ["COD","180","Kongo Demokratik Respublikasi","DR Congo","🇨🇩","Kinshasa","Afrika","105,2 mln (2024)","Fransuz tili","Kongo franki (CDF)"],
+      ["CIV","384","Kot-d’Ivuar","Côte d'Ivoire","🇨🇮","Yamusukro","Afrika","29,4 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["DJI","262","Jibuti","Djibouti","🇩🇯","Jibuti","Afrika","1,1 mln (2024)","Fransuz, Arab","Jibuti franki (DJF)"],
+      ["EGY","818","Misr","Egypt","🇪🇬","Qohira","Afrika","114,5 mln (2025)","Arab tili","Misr funti (EGP)"],
+      ["GNQ","226","Ekvatorial Gvineya","Equatorial Guinea","🇬🇶","Malabo","Afrika","1,7 mln (2024)","Ispan, Fransuz","CFA franki (XAF)"],
+      ["ERI","232","Eritreya","Eritrea","🇪🇷","Asmera","Afrika","3,8 mln (2024)","Tigrinya, Arab","Nakfa (ERN)"],
+      ["SWZ","748","Esvatini","Eswatini","🇸🇿","Mbabane","Afrika","1,2 mln (2024)","Svazi, Ingliz","Lilangeni (SZL)"],
+      ["ETH","231","Efiopiya","Ethiopia","🇪🇹","Addis-Abeba","Afrika","129,7 mln (2024)","Amxar tili","Birr (ETB)"],
+      ["GAB","266","Gabon","Gabon","🇬🇦","Librevil","Afrika","2,5 mln (2024)","Fransuz tili","CFA franki (XAF)"],
+      ["GMB","270","Gambiya","Gambia","🇬🇲","Banjul","Afrika","2,8 mln (2024)","Ingliz tili","Dalasi (GMD)"],
+      ["GHA","288","Gana","Ghana","🇬🇭","Akkra","Afrika","34,4 mln (2024)","Ingliz tili","Sedi (GHS)"],
+      ["GIN","324","Gvineya","Guinea","🇬🇳","Konakri","Afrika","14,5 mln (2024)","Fransuz tili","Gvineya franki (GNF)"],
+      ["GNB","624","Gvineya-Bisau","Guinea-Bissau","🇬🇼","Bisau","Afrika","2,2 mln (2024)","Portugal tili","CFA franki (XOF)"],
+      ["KEN","404","Keniya","Kenya","🇰🇪","Nayrobi","Afrika","56,2 mln (2024)","Suaxili, Ingliz","Keniya shillingi (KES)"],
+      ["LSO","426","Lesoto","Lesotho","🇱🇸","Maseru","Afrika","2,3 mln (2024)","Sesoto, Ingliz","Loti (LSL)"],
+      ["LBR","430","Liberiya","Liberia","🇱🇷","Monroviya","Afrika","5,5 mln (2024)","Ingliz tili","Liberiya dollari (LRD)"],
+      ["LBY","434","Liviya","Libya","🇱🇾","Tripoli","Afrika","7,0 mln (2024)","Arab tili","Liviya dinori (LYD)"],
+      ["MDG","450","Madagaskar","Madagascar","🇲🇬","Antananarivu","Afrika","30,8 mln (2024)","Malagasi, Fransuz","Ariari (MGA)"],
+      ["MWI","454","Malavi","Malawi","🇲🇼","Lilongve","Afrika","21,4 mln (2024)","Ingliz, Chicheva","Kvacha (MWK)"],
+      ["MLI","466","Mali","Mali","🇲🇱","Bamako","Afrika","23,8 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["MRT","478","Mavritaniya","Mauritania","🇲🇷","Nuakshot","Afrika","4,9 mln (2024)","Arab tili","Ugiya (MRU)"],
+      ["MUS","480","Mavrikiy","Mauritius","🇲🇺","Port-Lui","Afrika","1,3 mln (2024)","Ingliz, Fransuz","Mavrikiy rupiyasi (MUR)"],
+      ["MAR","504","Marokash","Morocco","🇲🇦","Rabot","Afrika","38,1 mln (2024)","Arab, Tamazight","Marokash dirhami (MAD)"],
+      ["MOZ","508","Mozambik","Mozambique","🇲🇿","Maputu","Afrika","34,6 mln (2024)","Portugal tili","Metikal (MZN)"],
+      ["NAM","516","Namibiya","Namibia","🇳🇦","Vindxuk","Afrika","2,7 mln (2024)","Ingliz tili","Namibiya dollari (NAD)"],
+      ["NER","562","Niger","Niger","🇳🇪","Niamey","Afrika","27,9 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["NGA","566","Nigeriya","Nigeria","🇳🇬","Abuja","Afrika","229,1 mln (2024)","Ingliz tili","Nayra (NGN)"],
+      ["RWA","646","Ruanda","Rwanda","🇷🇼","Kigali","Afrika","14,3 mln (2024)","Kinyaruanda, Ingliz, Fransuz","Ruanda franki (RWF)"],
+      ["STP","678","San-Tome va Prinsipi","São Tomé and Príncipe","🇸🇹","San-Tome","Afrika","0,23 mln (2024)","Portugal tili","Dobra (STN)"],
+      ["SEN","686","Senegal","Senegal","🇸🇳","Dakar","Afrika","18,2 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["SYC","690","Seyshel orollari","Seychelles","🇸🇨","Viktoriya","Afrika","0,11 mln (2024)","Ingliz, Fransuz, Kreol","Seyshel rupiyasi (SCR)"],
+      ["SLE","694","Syerra-Leone","Sierra Leone","🇸🇱","Fritaun","Afrika","8,9 mln (2024)","Ingliz tili","Leone (SLE)"],
+      ["SOM","706","Somali","Somalia","🇸🇴","Mogadisho","Afrika","18,7 mln (2024)","Somali, Arab","Somali shillingi (SOS)"],
+      ["ZAF","710","Janubiy Afrika Respublikasi","South Africa","🇿🇦","Pretoriya","Afrika","61,0 mln (2024)","Zulu, Kosa, Afrikaans, Ingliz","Rend (ZAR)"],
+      ["SSD","728","Janubiy Sudan","South Sudan","🇸🇸","Juba","Afrika","11,3 mln (2024)","Ingliz tili","Janubiy Sudan funti (SSP)"],
+      ["SDN","729","Sudan","Sudan","🇸🇩","Xartum","Afrika","49,1 mln (2024)","Arab, Ingliz","Sudan funti (SDG)"],
+      ["TZA","834","Tanzaniya","Tanzania","🇹🇿","Dodoma","Afrika","68,5 mln (2024)","Suaxili, Ingliz","Tanzaniya shillingi (TZS)"],
+      ["TGO","768","Togo","Togo","🇹🇬","Lome","Afrika","9,2 mln (2024)","Fransuz tili","CFA franki (XOF)"],
+      ["TUN","788","Tunis","Tunisia","🇹🇳","Tunis","Afrika","12,5 mln (2024)","Arab tili","Tunis dinori (TND)"],
+      ["UGA","800","Uganda","Uganda","🇺🇬","Kampala","Afrika","49,9 mln (2024)","Ingliz, Suaxili","Uganda shillingi (UGX)"],
+      ["ZMB","894","Zambiya","Zambia","🇿🇲","Lusaka","Afrika","21,1 mln (2024)","Ingliz tili","Zambiya kvachasi (ZMW)"],
+      ["ZWE","716","Zimbabve","Zimbabwe","🇿🇼","Xarare","Afrika","16,9 mln (2024)","Ingliz, Shona","Zimbabve oltini (ZiG)"],
+
+      // SHIMOLIY AMERIKA (23 davlat)
+      ["ATG","028","Antigua va Barbuda","Antigua and Barbuda","🇦🇬","Sent-Jons","Shimoliy Amerika","0,09 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["BHS","044","Bagama orollari","Bahamas","🇧🇸","Nassau","Shimoliy Amerika","0,41 mln (2024)","Ingliz tili","Bagama dollari (BSD)"],
+      ["BRB","052","Barbados","Barbados","🇧🇧","Brijtaun","Shimoliy Amerika","0,28 mln (2024)","Ingliz tili","Barbados dollari (BBD)"],
+      ["BLZ","084","Beliz","Belize","🇧🇿","Belmopan","Shimoliy Amerika","0,42 mln (2024)","Ingliz tili","Beliz dollari (BZD)"],
+      ["CAN","124","Kanada","Canada","🇨🇦","Ottava","Shimoliy Amerika","41,0 mln (2025)","Ingliz, Fransuz","Kanada dollari (CAD)"],
+      ["CRI","188","Kosta-Rika","Costa Rica","🇨🇷","San-Xose","Shimoliy Amerika","5,2 mln (2024)","Ispan tili","Kosta-Rika koloni (CRC)"],
+      ["CUB","192","Kuba","Cuba","🇨🇺","Gavana","Shimoliy Amerika","11,1 mln (2024)","Ispan tili","Kuba pesosi (CUP)"],
+      ["DMA","212","Dominika","Dominica","🇩🇲","Rozo","Shimoliy Amerika","0,07 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["DOM","214","Dominikan Respublikasi","Dominican Republic","🇩🇴","Santo-Domingo","Shimoliy Amerika","11,4 mln (2024)","Ispan tili","Dominikan pesosi (DOP)"],
+      ["SLV","222","Salvador","El Salvador","🇸🇻","San-Salvador","Shimoliy Amerika","6,4 mln (2024)","Ispan tili","AQSh dollari (USD)"],
+      ["GRD","308","Grenada","Grenada","🇬🇩","Sent-Jorjes","Shimoliy Amerika","0,13 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["GTM","320","Gvatemala","Guatemala","🇬🇹","Gvatemala","Shimoliy Amerika","18,4 mln (2024)","Ispan tili","Ketsal (GTQ)"],
+      ["HTI","332","Gaiti","Haiti","🇭🇹","Port-o-Prens","Shimoliy Amerika","11,8 mln (2024)","Fransuz, Kreol","Gurd (HTG)"],
+      ["HND","340","Gonduras","Honduras","🇭🇳","Tegusigalpa","Shimoliy Amerika","10,7 mln (2024)","Ispan tili","Lempira (HNL)"],
+      ["JAM","388","Yamayka","Jamaica","🇯🇲","Kingston","Shimoliy Amerika","2,8 mln (2024)","Ingliz tili","Yamayka dollari (JMD)"],
+      ["MEX","484","Meksika","Mexico","🇲🇽","Mexiko","Shimoliy Amerika","129,4 mln (2024)","Ispan tili","Meksika pesosi (MXN)"],
+      ["NIC","558","Nikaragua","Nicaragua","🇳🇮","Managua","Shimoliy Amerika","7,1 mln (2024)","Ispan tili","Kordoba (NIO)"],
+      ["PAN","591","Panama","Panama","🇵🇦","Panama","Shimoliy Amerika","4,5 mln (2024)","Ispan tili","Balboa / USD"],
+      ["KNA","659","Sent-Kits va Nevis","Saint Kitts and Nevis","🇰🇳","Baster","Shimoliy Amerika","0,05 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["LCA","662","Sent-Lyusiya","Saint Lucia","🇱🇨","Kastri","Shimoliy Amerika","0,18 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["VCT","670","Sent-Vinsent va Grenadinlar","Saint Vincent and the Grenadines","🇻🇨","Kingstaun","Shimoliy Amerika","0,10 mln (2024)","Ingliz tili","Sharqiy Karib dollari (XCD)"],
+      ["TTO","780","Trinidad va Tobago","Trinidad and Tobago","🇹🇹","Port-of-Speyn","Shimoliy Amerika","1,5 mln (2024)","Ingliz tili","Trinidad dollari (TTD)"],
+      ["USA","840","Amerika Qo‘shma Shtatlari","United States","🇺🇸","Vashington","Shimoliy Amerika","336,8 mln (2025)","Ingliz tili","AQSh dollari (USD)"],
+
+      // JANUBIY AMERIKA (12 davlat)
+      ["ARG","032","Argentina","Argentina","🇦🇷","Buenos-Ayres","Janubiy Amerika","46,0 mln (2024)","Ispan tili","Argentina pesosi (ARS)"],
+      ["BOL","068","Boliviya","Bolivia","🇧🇴","Sukre","Janubiy Amerika","12,5 mln (2024)","Ispan, Kechua, Aymara","Boliviano (BOB)"],
+      ["BRA","076","Braziliya","Brazil","🇧🇷","Braziliya","Janubiy Amerika","217,6 mln (2024)","Portugal tili","Braziliya reali (BRL)"],
+      ["CHL","152","Chili","Chile","🇨🇱","Santyago","Janubiy Amerika","19,7 mln (2024)","Ispan tili","Chili pesosi (CLP)"],
+      ["COL","170","Kolumbiya","Colombia","🇨🇴","Bogota","Janubiy Amerika","52,3 mln (2024)","Ispan tili","Kolumbiya pesosi (COP)"],
+      ["ECU","218","Ekvador","Ecuador","🇪🇨","Kito","Janubiy Amerika","18,3 mln (2024)","Ispan tili","AQSh dollari (USD)"],
+      ["GUY","328","Gayana","Guyana","🇬🇾","Jorjtaun","Janubiy Amerika","0,82 mln (2024)","Ingliz tili","Gayana dollari (GYD)"],
+      ["PRY","600","Paragvay","Paraguay","🇵🇾","Asunson","Janubiy Amerika","6,9 mln (2024)","Ispan, Guarani","Guarani (PYG)"],
+      ["PER","604","Peru","Peru","🇵🇪","Lima","Janubiy Amerika","34,6 mln (2024)","Ispan, Kechua","Sol (PEN)"],
+      ["SUR","740","Surinam","Suriname","🇸🇷","Paramaribo","Janubiy Amerika","0,63 mln (2024)","Niderland tili","Surinam dollari (SRD)"],
+      ["URY","858","Urugvay","Uruguay","🇺🇾","Montevideo","Janubiy Amerika","3,4 mln (2024)","Ispan tili","Urugvay pesosi (UYU)"],
+      ["VEN","862","Venesuela","Venezuela","🇻🇪","Karakas","Janubiy Amerika","29,4 mln (2024)","Ispan tili","Bolivar (VES)"],
+
+      // OKEANIYA (14 davlat)
+      ["AUS","036","Avstraliya","Australia","🇦🇺","Kanberra","Okeaniya","27,1 mln (2025)","Ingliz tili","Avstraliya dollari (AUD)"],
+      ["FJI","242","Fiji","Fiji","🇫🇯","Suva","Okeaniya","0,94 mln (2024)","Ingliz, Fiji, Hind","Fiji dollari (FJD)"],
+      ["KIR","296","Kiribati","Kiribati","🇰🇮","Janubiy Tarava","Okeaniya","0,13 mln (2024)","Ingliz, Gilbert","Avstraliya dollari (AUD)"],
+      ["MHL","584","Marshall orollari","Marshall Islands","🇲🇭","Majuro","Okeaniya","0,04 mln (2024)","Marshall, Ingliz","AQSh dollari (USD)"],
+      ["FSM","583","Mikroneziya","Micronesia","🇫🇲","Palikir","Okeaniya","0,11 mln (2024)","Ingliz tili","AQSh dollari (USD)"],
+      ["NRU","520","Nauru","Nauru","🇳🇷","Yaren","Okeaniya","0,01 mln (2024)","Nauru, Ingliz","Avstraliya dollari (AUD)"],
+      ["NZL","554","Yangi Zelandiya","New Zealand","🇳🇿","Vellington","Okeaniya","5,3 mln (2024)","Ingliz, Maori","Yangi Zelandiya dollari (NZD)"],
+      ["PLW","585","Palau","Palau","🇵🇼","Ngerulmud","Okeaniya","0,02 mln (2024)","Palau, Ingliz","AQSh dollari (USD)"],
+      ["PNG","598","Papua-Yangi Gvineya","Papua New Guinea","🇵🇬","Port-Morsbi","Okeaniya","10,5 mln (2024)","Ingliz, Tok-pisin","Kina (PGK)"],
+      ["WSM","882","Samoa","Samoa","🇼🇸","Apia","Okeaniya","0,23 mln (2024)","Samoa, Ingliz","Tala (WST)"],
+      ["SLB","090","Solomon orollari","Solomon Islands","🇸🇧","Xoniara","Okeaniya","0,75 mln (2024)","Ingliz tili","Solomon dollari (SBD)"],
+      ["TON","776","Tonga","Tonga","🇹🇴","Nukualofa","Okeaniya","0,11 mln (2024)","Tonga, Ingliz","Paanga (TOP)"],
+      ["TUV","798","Tuvalu","Tuvalu","🇹🇻","Funafuti","Okeaniya","0,01 mln (2024)","Tuvalu, Ingliz","Avstraliya dollari (AUD)"],
+      ["VUT","548","Vanuatu","Vanuatu","🇻🇺","Port-Vila","Okeaniya","0,34 mln (2024)","Bislama, Ingliz, Fransuz","Vatu (VUV)"]
+    ];
+
+    // Regional High-Res Photography Fallbacks by Continent
+    const CONTINENT_IMAGES = {
+      "Osiyo": [
+        "https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80"
+      ],
+      "Yevropa": [
+        "https://images.unsplash.com/photo-1519677100203-a0e668c92439?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1467269204594-9661b134dd2b?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1000&q=80"
+      ],
+      "Afrika": [
+        "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1539020140153-e479b8c22e70?auto=format&fit=crop&w=1000&q=80"
+      ],
+      "Shimoliy Amerika": [
+        "https://images.unsplash.com/photo-1503614472-8c93d56e92ce?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=1000&q=80"
+      ],
+      "Janubiy Amerika": [
+        "https://images.unsplash.com/photo-1526392060635-9d6019884377?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?auto=format&fit=crop&w=1000&q=80"
+      ],
+      "Okeaniya": [
+        "https://images.unsplash.com/photo-1523482580672-f109ba8cb9be?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?auto=format&fit=crop&w=1000&q=80",
+        "https://images.unsplash.com/photo-1514282401047-d79a71a590e8?auto=format&fit=crop&w=1000&q=80"
+      ]
+    };
+
+    // Build unified Countries Map (195 countries)
+    const COUNTRIES_DB = {};
+    const COUNTRIES_LIST = ALL_COUNTRIES_RAW.map((row, idx) => {
+      const [iso, numId, nameUz, nameEn, flag, capital, continent, population, language, currency] = row;
+      if (FEATURED_COUNTRIES[iso]) {
+        COUNTRIES_DB[iso] = FEATURED_COUNTRIES[iso];
+        return FEATURED_COUNTRIES[iso];
+      }
+      const imgPool = CONTINENT_IMAGES[continent] || CONTINENT_IMAGES["Osiyo"];
+      const heroImg = imgPool[idx % imgPool.length];
+      const countryObj = {
+        iso,
+        numId,
+        nameUz,
+        nameEn,
+        flag,
+        capital,
+        continent,
+        population,
+        language,
+        currency,
+        heroImg,
+        description: `${nameUz} — ${continent} mintaqasida joylashgan, o‘ziga xos tabiiy go‘zalligi, milliy an’analari va poytaxti ${capital} shahri bilan mashhur davlat.`,
+        culture: `${nameUz} madaniyati mahalliy urf-odatlar, milliy musiqa, me’morchilik va ${language} asosidagi boy merosni o‘zida aks ettiradi.`,
+        nature: `${continent} qit’asining o‘ziga xos tabiiy landshaftlari, milliy bog‘lari va diqqatga sazovor geografik hududlari.`,
+        climate: `Mintaqaviy iqlim sharoiti sayohat mavsumiga qarab o‘zgaradi; mahalliy ob-havo prognozini oldindan tekshirish tavsiya etiladi.`,
+        bestTime: "Bahor va kuz oylari (mintaqaviy mavsumga qarab)",
+        budget: "$60 – $150 / kuniga (taxminiy)",
+        transport: `${capital} xalqaro aeroporti, shahar avtobuslari va mahalliy taksi xizmatlari.`,
+        tips: `Sayohatdan oldin viza talablarini tekshiring va mahalliy valyuta (${currency}) bo‘yicha ma’lumot oling.`,
+        destinations: [
+          {
+            name: `${capital} tarixiy markazi`,
+            location: capital,
+            img: heroImg,
+            desc: `${nameUz} poytaxtining asosiy madaniy maydonlari, muzeylari va me’moriy obidalari.`
+          },
+          {
+            name: `${nameUz} milliy tabiat bog‘i`,
+            location: `${nameUz} hududi`,
+            img: imgPool[(idx + 1) % imgPool.length],
+            desc: `Noyob flora va faunani muhofaza qiluvchi tabiiy qo‘riqxona va sayr yo‘laklari.`
+          },
+          {
+            name: `${capital} markaziy bozori va hunarmandlar mahallasi`,
+            location: capital,
+            img: imgPool[(idx + 2) % imgPool.length],
+            desc: `Milliy taomlar, esdalik sovg‘alari va mahalliy madaniyat bilan tanishish maskani.`
+          }
+        ]
+      };
+      COUNTRIES_DB[iso] = countryObj;
+      return countryObj;
+    });
+
+    // Numeric ISO to Alpha-3 lookup for TopoJSON map matching
+    const NUM_TO_ISO = {};
+    COUNTRIES_LIST.forEach(c => {
+      NUM_TO_ISO[c.numId] = c.iso;
+      NUM_TO_ISO[String(parseInt(c.numId, 10))] = c.iso;
+    });
+
+    // --------------------------------------------------------------------------
+    // 3. CURATED POPULAR DESTINATIONS (16 Iconic Global Landmarks with Unique Photos)
+    // --------------------------------------------------------------------------
+    const POPULAR_DESTINATIONS = [
+      {
+        id: "dest-registan",
+        name: "Registon maydoni",
+        countryUz: "O‘zbekiston",
+        countryIso: "UZB",
+        continent: "Osiyo",
+        category: "Tarixiy obidalar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Samarqandning yuragi — uch muhtasham madrasadan iborat Buyuk Ipak yo‘li durdonasi.",
+        fullDesc: "Registon maydoni XV–XVII asrlarda bunyod etilgan Ulug‘bek, Sherdor va Tillakori madrasalarini o‘z ichiga oladi. Moviy gumbazlari va nafis koshinlari bilan jahon me’morchiligining eng yorqin namunalaridan biridir."
+      },
+      {
+        id: "dest-samarkand",
+        name: "Samarqand — Go‘ri Amir",
+        countryUz: "O‘zbekiston",
+        countryIso: "UZB",
+        continent: "Osiyo",
+        category: "Tarixiy obidalar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1622308644420-b20142dc993c?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Amir Temur va Temuriylar sulolasi maqbarasi — sharqona me’morchilik cho‘qqisi.",
+        fullDesc: "1404-yilda qurilgan Go‘ri Amir maqbarasi o‘zining qovurg‘asimon firuza gumbazi va oltin suvi yuritilgan ichki bezaklari bilan Toj Mahal me’morchiligiga ham ilhom bergan."
+      },
+      {
+        id: "dest-eiffel",
+        name: "Eyfel minorasi",
+        countryUz: "Fransiya",
+        countryIso: "FRA",
+        continent: "Yevropa",
+        category: "Tarixiy obidalar",
+        rating: "4.8",
+        img: "https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Parij osmonini bezab turuvchi 330 metrli afsonaviy temir minora.",
+        fullDesc: "Gyustav Eyfel loyihasi asosida 1889-yilgi Butunjahon ko‘rgazmasi uchun qurilgan ushbu minora har yili millionlab sayyohlarni o‘ziga jalb etadi."
+      },
+      {
+        id: "dest-colosseum",
+        name: "Kolizey amfiteatri",
+        countryUz: "Italiya",
+        countryIso: "ITA",
+        continent: "Yevropa",
+        category: "Tarixiy obidalar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Rim imperiyasining qudratini namoyon etuvchi 2000 yillik ulkan arena.",
+        fullDesc: "Milodiy 80-yilda ochilgan Kolizey 50 mingdan ortiq tomoshabinni sig‘dira olgan va antik davr muhandislik san’atining eng buyuk yodgorligidir."
+      },
+      {
+        id: "dest-burj",
+        name: "Burj Xalifa",
+        countryUz: "BAA",
+        countryIso: "ARE",
+        continent: "Osiyo",
+        category: "Zamonaviy shaharlar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "828 metr balandlikdagi dunyoning eng baland osmono‘par binosi.",
+        fullDesc: "Dubay markazida qad rostlagan Burj Xalifa 163 qavatdan iborat bo‘lib, uning 148-qavatidagi tomosha maydonchasidan butun shahar va Fors ko‘rfazi kaftdek ko‘rinadi."
+      },
+      {
+        id: "dest-tajmahal",
+        name: "Toj Mahal",
+        countryUz: "Hindiston",
+        countryIso: "IND",
+        continent: "Osiyo",
+        category: "Tarixiy obidalar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Agrada oq marmardan bunyod etilgan abadiy muhabbat ramzi.",
+        fullDesc: "Shoh Jahon tomonidan rafiqasi Mumtoz Mahal xotirasiga atab qurdirilgan Toj Mahal quyosh nuriga qarab kun davomida rangini o‘zgartirib turadi."
+      },
+      {
+        id: "dest-greatwall",
+        name: "Buyuk Xitoy devori",
+        countryUz: "Xitoy",
+        countryIso: "CHN",
+        continent: "Osiyo",
+        category: "Tarixiy obidalar",
+        rating: "4.8",
+        img: "https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Tog‘ tizmalari uzra ilondek cho‘zilgan insoniyatning eng ulkan inshooti.",
+        fullDesc: "Asrlar davomida qurilgan Buyuk Xitoy devori 21 196 km uzunlikka ega bo‘lib, UNESCO Butunjahon merosi ro‘yxatiga kiritilgan."
+      },
+      {
+        id: "dest-tokyo",
+        name: "Tokio — Shibuya va Fudzi",
+        countryUz: "Yaponiya",
+        countryIso: "JPN",
+        continent: "Osiyo",
+        category: "Zamonaviy shaharlar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Kelajak texnologiyalari va qadimiy yapon an’analari uyg‘unlashgan megapolis.",
+        fullDesc: "Tokio o‘zining yorqin neon ko‘chalari, tezyurar poyezdlari, qadimiy Senso-ji ibodatxonasi va Michelin yulduzli restoranlari bilan mashhur."
+      },
+      {
+        id: "dest-bali",
+        name: "Bali oroli (Ubud)",
+        countryUz: "Indoneziya",
+        countryIso: "IDN",
+        continent: "Osiyo",
+        category: "Sohillar va orollar",
+        rating: "4.8",
+        img: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Zumrad guruch terassalari, tropik sharsharalar va okean sohillari.",
+        fullDesc: "Bali oroli o‘zining sokin Ubud o‘rmonlari, qadimiy ibodatxonalari va syorfing uchun qulay Uluvatu sohillari bilan sayyohlarni maftun etadi."
+      },
+      {
+        id: "dest-santorini",
+        name: "Santorini (Oia)",
+        countryUz: "Gretsiya",
+        countryIso: "GRC",
+        continent: "Yevropa",
+        category: "Sohillar va orollar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Egey dengizi uzra qad rostlagan oq uylar va moviy gumbazlar oroli.",
+        fullDesc: "Vulkanik kaldera chetida joylashgan Santorini dunyodagi eng go‘zal quyosh botishini tomosha qilish mumkin bo‘lgan manzillardan biridir."
+      },
+      {
+        id: "dest-maldives",
+        name: "Maldiv orollari",
+        countryUz: "Maldiv orollari",
+        countryIso: "MDV",
+        continent: "Osiyo",
+        category: "Sohillar va orollar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1514282401047-d79a71a590e8?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Hind okeanidagi marjon atollar va suv ustidagi hashamatli villalar.",
+        fullDesc: "1190 dan ortiq marjon orollaridan tashkil topgan Maldiv orollari tiniq feruza suvlari va boy suv osti dunyosi bilan mashhur."
+      },
+      {
+        id: "dest-newyork",
+        name: "Nyu-York (Manhetten)",
+        countryUz: "AQSh",
+        countryIso: "USA",
+        continent: "Shimoliy Amerika",
+        category: "Zamonaviy shaharlar",
+        rating: "4.8",
+        img: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Hech qachon uxlamaydigan shahar — Tayms-skver, Markaziy bog‘ va osmono‘parlar.",
+        fullDesc: "Nyu-York jahon san’ati, Brodvey shoular, Metropoliten muzeyi va me’moriy ramzlari bilan ajralib turadi."
+      },
+      {
+        id: "dest-alps",
+        name: "Shveytsariya Alplari",
+        countryUz: "Shveytsariya",
+        countryIso: "CHE",
+        continent: "Yevropa",
+        category: "Tabiat va tog'lar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Qorli Matterhorn cho‘qqisi, yashil yaylovlar va billur tog‘ ko‘llari.",
+        fullDesc: "Shveytsariya Alplari panoramali poyezd yo‘nalishlari, tog‘-chang‘i kurortlari va toza tabiat havosi bilan mashhur."
+      },
+      {
+        id: "dest-cappadocia",
+        name: "Kappadokiya",
+        countryUz: "Turkiya",
+        countryIso: "TUR",
+        continent: "Osiyo",
+        category: "Tabiat va tog'lar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1641128324972-af3212f0f6bd?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Tonggi havo sharlari va qoyalar ichiga o‘yilgan qadimiy g‘or-shaharlar.",
+        fullDesc: "Markaziy Anadoludagi Kappadokiya mintaqasi vulkanik qoya shakllari va quyosh chiqishidagi havo shari sayohatlari bilan butun dunyoga tanilgan."
+      },
+      {
+        id: "dest-petra",
+        name: "Petra (Pushti shahar)",
+        countryUz: "Iordaniya",
+        countryIso: "JOR",
+        continent: "Osiyo",
+        category: "Tarixiy obidalar",
+        rating: "4.9",
+        img: "https://images.unsplash.com/photo-1579606032821-4e6161c81bd3?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Qizil qumtosh qoyalar bag‘riga o‘yib ishlangan qadimiy Nabatiylar poytaxti.",
+        fullDesc: "Tor Siq darasi ortida yashiringan Al-Xazna saroyi miloddan avvalgi I asrda qoyadan yo‘nib yaratilgan."
+      },
+      {
+        id: "dest-giza",
+        name: "Giza piramidalari",
+        countryUz: "Misr",
+        countryIso: "EGY",
+        continent: "Afrika",
+        category: "Tarixiy obidalar",
+        rating: "4.8",
+        img: "https://images.unsplash.com/photo-1503177119275-0aa32b3a9368?auto=format&fit=crop&w=900&q=80",
+        shortDesc: "Xeops ehromi va Buyuk Sfinks — 4500 yillik sirli sivilizatsiya merosi.",
+        fullDesc: "Qohira yaqinidagi Giza platosida joylashgan uchta buyuk piramida qadimgi dunyo muhandisligining eng hayratlanarli yutug‘idir."
+      }
+    ];
+
+    // --------------------------------------------------------------------------
+    // 4. GALLERY PHOTOGRAPHS (Unique Curated Images)
+    // --------------------------------------------------------------------------
+    const GALLERY_PHOTOS = [
+      { title: "Registon kechki chiroqlari", location: "Samarqand, O‘zbekiston", img: "https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?auto=format&fit=crop&w=800&q=80", span: "col-span-2 row-span-2" },
+      { title: "Norvegiya fyordlari", location: "Geiranger, Norvegiya", img: "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80", span: "" },
+      { title: "Machu Pikchu", location: "Kusko, Peru", img: "https://images.unsplash.com/photo-1526392060635-9d6019884377?auto=format&fit=crop&w=800&q=80", span: "" },
+      { title: "Banff milliy bog‘i", location: "Alberta, Kanada", img: "https://images.unsplash.com/photo-1503614472-8c93d56e92ce?auto=format&fit=crop&w=800&q=80", span: "" },
+      { title: "Serengeti savannasi", location: "Tanzaniya, Afrika", img: "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=800&q=80", span: "" }
+    ];
+
+    // --------------------------------------------------------------------------
+    // 5. APPLICATION STATE & LOCALSTORAGE PERSISTENCE
+    // --------------------------------------------------------------------------
+    const STORAGE_KEY = "travelmap_state_v1";
+    let appState = {
+      selectedCountryIso: "UZB",
+      activeContinent: "Barchasi",
+      showAllCountries: false,
+      activeDestCategory: "Barchasi",
+      activeMyTravelTab: "favorites",
+      lang: "uz",
+      darkMode: false,
+      favorites: ["dest-registan", "dest-eiffel"], // Destination IDs
+      dreamCountries: ["JPN", "CHE", "ITA"], // Country ISOs
+      visitedCountries: ["UZB", "TUR"], // Country ISOs
+      trips: [
+        {
+          id: "trip-1",
+          destination: "Samarqand va Buxoro (O‘zbekiston)",
+          date: "2026-05-10",
+          days: 5,
+          budget: 450,
+          notes: "Afrosiyob poyezdida sayohat, Registon maydoni va Poi Kalon ansamblini ziyorat qilish."
+        }
+      ],
+      searchHistory: ["Samarqand", "Yaponiya", "Fransiya"]
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          appState = { ...appState, ...parsed };
+        }
+      } catch (e) {
+        console.warn("LocalStorage o'qishda xatolik:", e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn("LocalStorage saqlashda xatolik:", e);
+      }
+      updateStatsUI();
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. TOAST NOTIFICATION SYSTEM
+    // --------------------------------------------------------------------------
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const iconMap = {
+        success: '<i class="fa-solid fa-circle-check text-teal-400"></i>',
+        info: '<i class="fa-solid fa-circle-info text-blue-400"></i>',
+        heart: '<i class="fa-solid fa-heart text-rose-400"></i>',
+        warn: '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>'
+      };
+      toast.className = "toast-item pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 text-white text-xs sm:text-sm font-medium shadow-2xl border border-white/10 backdrop-blur-md";
+      toast.innerHTML = `${iconMap[type] || iconMap.info}<span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateX(20px)";
+        toast.style.transition = "all 0.25s ease";
+        setTimeout(() => toast.remove(), 260);
+      }, 3200);
+    }
+
+    // --------------------------------------------------------------------------
+    // 7. INTERACTIVE D3.JS + TOPOJSON WORLD MAP
+    // --------------------------------------------------------------------------
+    let mapSvg, mapGroup, mapZoom, mapProjection, mapPath;
+
+    async function initInteractiveWorldMap() {
+      const container = document.getElementById("world-map-container");
+      const loader = document.getElementById("map-loader");
+      const tooltip = document.getElementById("map-tooltip");
+
+      const width = container.clientWidth || 800;
+      const height = container.clientHeight || 500;
+
+      mapSvg = d3.select("#world-map-container")
+        .append("svg")
+        .attr("viewBox", `0 0 ${width} ${height}`)
+        .attr("preserveAspectRatio", "xMidYMid slice")
+        .style("width", "100%")
+        .style("height", "100%");
+
+      mapGroup = mapSvg.append("g");
+
+      mapProjection = d3.geoNaturalEarth1()
+        .scale(width / 5.3)
+        .translate([width / 2, height / 1.85]);
+
+      mapPath = d3.geoPath().projection(mapProjection);
+
+      // Graticule grid lines
+      const graticule = d3.geoGraticule();
+      mapGroup.append("path")
+        .datum(graticule())
+        .attr("class", "graticule-line")
+        .attr("d", mapPath);
+
+      // Zoom & Pan behavior
+      mapZoom = d3.zoom()
+        .scaleExtent([1, 8])
+        .on("zoom", (event) => {
+          mapGroup.attr("transform", event.transform);
+        });
+
+      mapSvg.call(mapZoom);
+
+      try {
+        const res = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");
+        if (!res.ok) throw new Error("TopoJSON yuklanmadi");
+        const worldData = await res.json();
+        const countriesGeo = topojson.feature(worldData, worldData.objects.countries).features;
+
+        mapGroup.selectAll(".country-path")
+          .data(countriesGeo)
+          .enter()
+          .append("path")
+          .attr("class", d => {
+            const iso = resolveCountryIsoFromFeature(d);
+            let cls = "country-path";
+            if (iso && appState.visitedCountries.includes(iso)) cls += " visited-country";
+            if (iso === appState.selectedCountryIso) cls += " selected-country";
+            return cls;
+          })
+          .attr("data-iso", d => resolveCountryIsoFromFeature(d) || "")
+          .attr("d", mapPath)
+          .on("mousemove", function(event, d) {
+            const iso = resolveCountryIsoFromFeature(d);
+            const c = iso ? COUNTRIES_DB[iso] : null;
+            const name = c ? c.nameUz : (d.properties?.name || "Hudud");
+            const flag = c ? c.flag : "🌍";
+            const capital = c ? `Poytaxt: ${c.capital} • ${c.continent}` : "Batafsil ko‘rish uchun bosing";
+
+            document.getElementById("tooltip-flag").textContent = flag;
+            document.getElementById("tooltip-name").textContent = name;
+            document.getElementById("tooltip-capital").textContent = capital;
+
+            tooltip.classList.remove("hidden");
+            tooltip.style.left = `${event.clientX + 14}px`;
+            tooltip.style.top = `${event.clientY + 14}px`;
+          })
+          .on("mouseleave", function() {
+            tooltip.classList.add("hidden");
+          })
+          .on("click", function(event, d) {
+            const iso = resolveCountryIsoFromFeature(d);
+            if (iso && COUNTRIES_DB[iso]) {
+              selectCountryOnMap(iso, false);
+            } else {
+              const fallbackName = d.properties?.name || "";
+              const found = COUNTRIES_LIST.find(item =>
+                item.nameEn.toLowerCase().includes(fallbackName.toLowerCase())
+              );
+              if (found) {
+                selectCountryOnMap(found.iso, false);
+              } else {
+                showToast(`${fallbackName || "Ushbu hudud"} bo‘yicha ma’lumot tanlandi`, "info");
+              }
+            }
+          });
+
+        loader.classList.add("hidden");
+      } catch (err) {
+        console.warn("Xarita ma'lumotlari yuklanmadi, zaxira ko'rinish:", err);
+        loader.innerHTML = `
+          <div class="text-center p-6 max-w-sm">
+            <i class="fa-solid fa-earth-americas text-4xl text-blue-600 mb-3"></i>
+            <p class="text-sm font-bold">Interaktiv ro‘yxat rejimi faol</p>
+            <p class="text-xs text-slate-500 mt-1">Quyidagi qit’a tugmalari yoki qidiruv orqali barcha 195 davlatni ochishingiz mumkin.</p>
+          </div>
+        `;
+      }
+
+      // Map Toolbar Controls
+      document.getElementById("map-zoom-in").addEventListener("click", () => {
+        mapSvg.transition().duration(350).call(mapZoom.scaleBy, 1.5);
+      });
+      document.getElementById("map-zoom-out").addEventListener("click", () => {
+        mapSvg.transition().duration(350).call(mapZoom.scaleBy, 0.67);
+      });
+      document.getElementById("map-reset-btn").addEventListener("click", () => {
+        mapSvg.transition().duration(450).call(mapZoom.transform, d3.zoomIdentity);
+        showToast("Xarita ko‘rinishi tiklandi", "info");
+      });
+    }
+
+    function resolveCountryIsoFromFeature(feature) {
+      if (!feature) return null;
+      const rawId = String(feature.id || "").padStart(3, "0");
+      if (NUM_TO_ISO[rawId]) return NUM_TO_ISO[rawId];
+      if (NUM_TO_ISO[String(feature.id)]) return NUM_TO_ISO[String(feature.id)];
+      const propName = (feature.properties?.name || "").toLowerCase();
+      if (!propName) return null;
+      const match = COUNTRIES_LIST.find(c =>
+        c.nameEn.toLowerCase() === propName ||
+        propName.includes(c.nameEn.toLowerCase()) ||
+        c.nameEn.toLowerCase().includes(propName)
+      );
+      return match ? match.iso : null;
+    }
+
+    function selectCountryOnMap(iso, scrollToMap = true) {
+      const country = COUNTRIES_DB[iso];
+      if (!country) return;
+
+      appState.selectedCountryIso = iso;
+      saveState();
+
+      // Update SVG path highlights
+      if (mapGroup) {
+        mapGroup.selectAll(".country-path")
+          .classed("selected-country", function() {
+            return this.getAttribute("data-iso") === iso;
+          })
+          .classed("visited-country", function() {
+            const pathIso = this.getAttribute("data-iso");
+            return pathIso && appState.visitedCountries.includes(pathIso);
+          });
+      }
+
+      renderMapSidePanel(country);
+
+      if (scrollToMap) {
+        document.getElementById("dunyo-xaritasi").scrollIntoView({ behavior: "smooth" });
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. RENDER COUNTRY SIDE INSPECTOR PANEL (NEXT TO MAP)
+    // --------------------------------------------------------------------------
+    function renderMapSidePanel(country) {
+      const panel = document.getElementById("map-country-panel");
+      const isDream = appState.dreamCountries.includes(country.iso);
+      const isVisited = appState.visitedCountries.includes(country.iso);
+
+      panel.innerHTML = `
+        <div class="relative h-48 overflow-hidden">
+          <img
+            src="${country.heroImg}"
+            onerror="this.src='https://placehold.co/800x450/1E293B/FFFFFF?text=${encodeURIComponent(country.nameUz)}'"
+            alt="${country.nameUz}"
+            class="w-full h-full object-cover"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent"></div>
+          <div class="absolute top-3 right-3 flex items-center gap-1.5">
+            <button onclick="toggleDreamCountry('${country.iso}')" title="Orzu ro'yxatiga qo'shish"
+              class="w-9 h-9 rounded-xl ${isDream ? 'bg-teal-500 text-white' : 'bg-white/20 text-white hover:bg-white/35'} backdrop-blur-md flex items-center justify-center transition-all">
+              <i class="fa-solid fa-bookmark text-xs"></i>
+            </button>
+            <button onclick="toggleVisitedCountry('${country.iso}')" title="Tashrif buyurilgan deb belgilash"
+              class="w-9 h-9 rounded-xl ${isVisited ? 'bg-blue-600 text-white' : 'bg-white/20 text-white hover:bg-white/35'} backdrop-blur-md flex items-center justify-center transition-all">
+              <i class="fa-solid fa-check text-xs"></i>
+            </button>
+          </div>
+          <div class="absolute bottom-3 left-4 right-4 text-white">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">${country.flag}</span>
+              <div>
+                <h3 class="font-display font-extrabold text-xl leading-tight">${country.nameUz}</h3>
+                <p class="text-xs text-slate-300">${country.nameEn} • ${country.continent}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              ${country.description}
+            </p>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80">
+                <span class="text-slate-400 block text-[11px]">Poytaxt</span>
+                <span class="font-bold">${country.capital}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80">
+                <span class="text-slate-400 block text-[11px]">Valyuta</span>
+                <span class="font-bold truncate block">${country.currency}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80">
+                <span class="text-slate-400 block text-[11px]">Rasmiy til</span>
+                <span class="font-bold truncate block">${country.language}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80">
+                <span class="text-slate-400 block text-[11px]">Aholisi</span>
+                <span class="font-bold truncate block">${country.population.split('(')[0]}</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Mashhur maskanlar</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${country.destinations.slice(0, 3).map(d => `
+                  <span class="px-2.5 py-1 rounded-lg bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300 text-xs font-medium">
+                    <i class="fa-solid fa-location-dot text-[10px] mr-1"></i>${d.name}
+                  </span>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 flex items-center gap-2.5">
+            <button onclick="openCountryModal('${country.iso}')"
+              class="flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2">
+              <span>Batafsil ma’lumot</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+            </button>
+            <button onclick="planTripTo('${country.nameUz}')"
+              class="py-3 px-3.5 rounded-xl bg-teal-500/10 hover:bg-teal-500 hover:text-white text-teal-600 dark:text-teal-400 font-semibold text-xs transition-all"
+              title="Sayohatni rejalashtirish">
+              <i class="fa-solid fa-calendar-plus"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. FULL COUNTRY DETAILS MODAL (COUNTRY PROFILE PAGE)
+    // --------------------------------------------------------------------------
+    function openCountryModal(iso) {
+      const country = COUNTRIES_DB[iso];
+      if (!country) return;
+
+      const modal = document.getElementById("country-detail-modal");
+      const content = document.getElementById("country-modal-content");
+      const isDream = appState.dreamCountries.includes(iso);
+      const isVisited = appState.visitedCountries.includes(iso);
+
+      content.innerHTML = `
+        <!-- Country Header Banner -->
+        <div class="relative h-64 sm:h-80">
+          <img
+            src="${country.heroImg}"
+            onerror="this.src='https://placehold.co/1200x600/0F172A/FFFFFF?text=${encodeURIComponent(country.nameUz)}'"
+            alt="${country.nameUz}"
+            class="w-full h-full object-cover"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-transparent"></div>
+
+          <button onclick="closeCountryModal()"
+            class="absolute top-4 right-4 w-10 h-10 rounded-2xl bg-black/50 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center transition-all">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+
+          <div class="absolute bottom-5 left-6 right-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-white">
+            <div class="flex items-center gap-3.5">
+              <span class="text-4xl sm:text-5xl drop-shadow">${country.flag}</span>
+              <div>
+                <div class="flex items-center gap-2 text-xs font-semibold text-teal-300 uppercase tracking-wider">
+                  <span>${country.continent}</span> • <span>${country.nameEn}</span>
+                </div>
+                <h2 class="font-display font-extrabold text-2xl sm:text-4xl">${country.nameUz}</h2>
+                <p class="text-xs sm:text-sm text-slate-300 mt-0.5">Poytaxt: <strong>${country.capital}</strong> • Aholisi: ${country.population}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button onclick="toggleDreamCountry('${iso}', true)"
+                class="px-3.5 py-2 rounded-xl ${isDream ? 'bg-teal-500 text-white' : 'bg-white/15 hover:bg-white/25 text-white'} backdrop-blur-md text-xs font-semibold flex items-center gap-1.5 transition-all">
+                <i class="fa-solid fa-bookmark"></i>
+                <span>${isDream ? "Saqlangan" : "Orzu ro‘yxatiga"}</span>
+              </button>
+              <button onclick="toggleVisitedCountry('${iso}', true)"
+                class="px-3.5 py-2 rounded-xl ${isVisited ? 'bg-blue-600 text-white' : 'bg-white/15 hover:bg-white/25 text-white'} backdrop-blur-md text-xs font-semibold flex items-center gap-1.5 transition-all">
+                <i class="fa-solid fa-circle-check"></i>
+                <span>${isVisited ? "Bo‘lganman" : "Tashrif belgilash"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Body Content -->
+        <div class="p-6 sm:p-8 space-y-8">
+          <!-- Overview & Culture Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="md:col-span-2 space-y-4">
+              <h3 class="font-display font-bold text-xl">Davlat haqida umumiy ma’lumot</h3>
+              <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${country.description}</p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-xs font-bold text-blue-600 mb-1"><i class="fa-solid fa-masks-theater mr-1.5"></i>Madaniyat va an’analar</div>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${country.culture}</p>
+                </div>
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-xs font-bold text-teal-600 mb-1"><i class="fa-solid fa-mountain-sun mr-1.5"></i>Tabiat va iqlim</div>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${country.nature} ${country.climate}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Practical Travel Info Card -->
+            <div class="rounded-2xl bg-blue-600/5 dark:bg-slate-800 p-5 border border-blue-600/15 dark:border-slate-700 space-y-3 text-xs">
+              <h4 class="font-display font-bold text-base text-slate-900 dark:text-white">Sayyohlar uchun ma’lumot</h4>
+              <div class="flex justify-between py-1.5 border-b border-slate-200/70 dark:border-slate-700">
+                <span class="text-slate-500">Eng qulay fasl:</span>
+                <span class="font-semibold text-right">${country.bestTime}</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-200/70 dark:border-slate-700">
+                <span class="text-slate-500">Valyuta:</span>
+                <span class="font-semibold text-right">${country.currency}</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-200/70 dark:border-slate-700">
+                <span class="text-slate-500">Rasmiy til:</span>
+                <span class="font-semibold text-right">${country.language}</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-200/70 dark:border-slate-700">
+                <span class="text-slate-500">Kunlik byudjet:</span>
+                <span class="font-semibold text-teal-600 text-right">${country.budget}</span>
+              </div>
+              <div class="pt-1">
+                <span class="text-slate-500 block mb-1">Transport va maslahat:</span>
+                <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${country.transport} ${country.tips}</p>
+              </div>
+              <button onclick="closeCountryModal(); planTripTo('${country.nameUz}')"
+                class="w-full mt-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-all">
+                <i class="fa-solid fa-calendar-plus mr-1"></i> Sayohatni rejalashtirish
+              </button>
+            </div>
+          </div>
+
+          <!-- Popular Destinations Inside Country -->
+          <div>
+            <h3 class="font-display font-bold text-xl mb-4">
+              ${country.nameUz}ning mashhur sayyohlik manzillari (${country.destinations.length})
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${country.destinations.map(dest => `
+                <div class="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex flex-col">
+                  <div class="h-40 overflow-hidden">
+                    <img
+                      src="${dest.img}"
+                      loading="lazy"
+                      onerror="this.src='https://placehold.co/600x400/1E293B/FFFFFF?text=${encodeURIComponent(dest.name)}'"
+                      alt="${dest.name}"
+                      class="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                    />
+                  </div>
+                  <div class="p-4 flex-1 flex flex-col justify-between">
+                    <div>
+                      <span class="text-[11px] font-semibold text-blue-600"><i class="fa-solid fa-location-dot mr-1"></i>${dest.location}</span>
+                      <h4 class="font-display font-bold text-base mt-0.5">${dest.name}</h4>
+                      <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">${dest.desc}</p>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-3 flex flex-wrap justify-between gap-2">
+            <span>Manba: BMT, Jahon banki va milliy statistika agentliklari ochiq ma’lumotlari.</span>
+            <span>Oxirgi yangilanish: 2025-yil</span>
+          </div>
+        </div>
+      `;
+
+      modal.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeCountryModal() {
+      document.getElementById("country-detail-modal").classList.add("hidden");
+      document.body.style.overflow = "";
+    }
+
+    // --------------------------------------------------------------------------
+    // 10. COUNTRIES DATABASE GRID & CONTINENT FILTERING
+    // --------------------------------------------------------------------------
+    function renderCountriesGrid() {
+      const grid = document.getElementById("countries-grid");
+      const query = document.getElementById("country-db-search").value.trim().toLowerCase();
+
+      let filtered = COUNTRIES_LIST.filter(c => {
+        const matchesContinent = appState.activeContinent === "Barchasi" || c.continent === appState.activeContinent;
+        const matchesSearch = !query ||
+          c.nameUz.toLowerCase().includes(query) ||
+          c.nameEn.toLowerCase().includes(query) ||
+          c.capital.toLowerCase().includes(query) ||
+          c.language.toLowerCase().includes(query);
+        return matchesContinent && matchesSearch;
+      });
+
+      const toggleBtn = document.getElementById("toggle-all-countries-btn");
+      const limit = (appState.showAllCountries || query || appState.activeContinent !== "Barchasi") ? filtered.length : 12;
+      const visibleList = filtered.slice(0, limit);
+
+      if (filtered.length <= 12 || query || appState.activeContinent !== "Barchasi") {
+        toggleBtn.classList.add("hidden");
+      } else {
+        toggleBtn.classList.remove("hidden");
+        toggleBtn.innerHTML = appState.showAllCountries
+          ? `<span>Ixcham ko‘rinishga qaytish</span> <i class="fa-solid fa-chevron-up text-xs"></i>`
+          : `<span>Barcha ${filtered.length} ta davlatni ko‘rsatish</span> <i class="fa-solid fa-chevron-down text-xs"></i>`;
+      }
+
+      if (visibleList.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-12 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
+            <i class="fa-solid fa-magnifying-glass text-3xl text-slate-400 mb-2"></i>
+            <p class="font-bold text-base">Hech qanday davlat topilmadi</p>
+            <p class="text-xs text-slate-500 mt-1">Boshqa kalit so‘z yoki qit’a filtrini tanlab ko‘ring.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = visibleList.map(c => {
+        const isDream = appState.dreamCountries.includes(c.iso);
+        const isVisited = appState.visitedCountries.includes(c.iso);
+        return `
+          <div class="travel-card rounded-2xl overflow-hidden flex flex-col justify-between">
+            <div>
+              <div class="relative h-36 overflow-hidden">
+                <img
+                  src="${c.heroImg}"
+                  loading="lazy"
+                  onerror="this.src='https://placehold.co/600x360/1E293B/FFFFFF?text=${encodeURIComponent(c.nameUz)}'"
+                  alt="${c.nameUz}"
+                  class="card-img w-full h-full object-cover"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent"></div>
+                <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md text-white text-[11px] font-medium">
+                  ${c.continent}
+                </span>
+                <div class="absolute top-2.5 right-2.5 flex gap-1">
+                  <button onclick="toggleDreamCountry('${c.iso}')" title="Orzu ro'yxati"
+                    class="w-7 h-7 rounded-lg ${isDream ? 'bg-teal-500 text-white' : 'bg-black/45 text-white hover:bg-teal-500'} backdrop-blur-md flex items-center justify-center text-xs transition-colors">
+                    <i class="fa-solid fa-bookmark"></i>
+                  </button>
+                  <button onclick="toggleVisitedCountry('${c.iso}')" title="Tashrif buyurilgan"
+                    class="w-7 h-7 rounded-lg ${isVisited ? 'bg-blue-600 text-white' : 'bg-black/45 text-white hover:bg-blue-600'} backdrop-blur-md flex items-center justify-center text-xs transition-colors">
+                    <i class="fa-solid fa-check"></i>
+                  </button>
+                </div>
+                <div class="absolute bottom-2.5 left-3 right-3 flex items-center gap-2 text-white">
+                  <span class="text-xl">${c.flag}</span>
+                  <h3 class="font-display font-bold text-base truncate">${c.nameUz}</h3>
+                </div>
+              </div>
+
+              <div class="p-4 space-y-2 text-xs">
+                <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span class="text-slate-400">Poytaxt:</span>
+                  <span class="font-semibold">${c.capital}</span>
+                </div>
+                <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span class="text-slate-400">Valyuta:</span>
+                  <span class="font-semibold truncate max-w-[140px]">${c.currency}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="px-4 pb-4 flex items-center gap-2">
+              <button onclick="openCountryModal('${c.iso}')"
+                class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white font-semibold text-xs transition-colors">
+                Batafsil
+              </button>
+              <button onclick="selectCountryOnMap('${c.iso}', true)"
+                class="px-3 py-2 rounded-xl bg-blue-600/10 hover:bg-blue-600 text-blue-600 hover:text-white text-xs font-semibold transition-colors"
+                title="Xaritada ko'rsatish">
+                <i class="fa-solid fa-map-pin"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function filterByContinentAndScroll(continent) {
+      appState.activeContinent = continent;
+      document.querySelectorAll(".continent-btn").forEach(btn => {
+        const isMatch = btn.getAttribute("data-continent") === continent;
+        btn.className = isMatch
+          ? "continent-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white shadow-md shadow-blue-600/20 shrink-0 transition-all"
+          : "continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all";
+      });
+      renderCountriesGrid();
+      document.getElementById("davlatlar").scrollIntoView({ behavior: "smooth" });
+    }
+
+    // --------------------------------------------------------------------------
+    // 11. POPULAR DESTINATIONS GRID & MODAL
+    // --------------------------------------------------------------------------
+    function renderDestinationsGrid() {
+      const grid = document.getElementById("destinations-grid");
+      const filtered = POPULAR_DESTINATIONS.filter(d =>
+        appState.activeDestCategory === "Barchasi" || d.category === appState.activeDestCategory
+      );
+
+      grid.innerHTML = filtered.map(dest => {
+        const isFav = appState.favorites.includes(dest.id);
+        return `
+          <div class="travel-card rounded-3xl overflow-hidden flex flex-col justify-between">
+            <div>
+              <div class="relative h-52 overflow-hidden">
+                <img
+                  src="${dest.img}"
+                  loading="lazy"
+                  onerror="this.src='https://placehold.co/800x600/1E293B/FFFFFF?text=${encodeURIComponent(dest.name)}'"
+                  alt="${dest.name}"
+                  class="card-img w-full h-full object-cover"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent"></div>
+                <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
+                  ${dest.category}
+                </span>
+                <button onclick="toggleFavoriteDestination('${dest.id}')" aria-label="Sevimlilarga qo'shish"
+                  class="absolute top-3 right-3 w-9 h-9 rounded-full ${isFav ? 'bg-rose-500 text-white' : 'bg-black/40 text-white hover:bg-rose-500'} backdrop-blur-md flex items-center justify-center transition-all shadow">
+                  <i class="fa-${isFav ? 'solid' : 'regular'} fa-heart text-sm"></i>
+                </button>
+                <div class="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-white">
+                  <span class="text-xs font-semibold text-teal-300">
+                    <i class="fa-solid fa-location-dot mr-1"></i>${dest.countryUz}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-lg bg-black/50 text-amber-300 text-xs font-bold">
+                    ★ ${dest.rating}
+                  </span>
+                </div>
+              </div>
+
+              <div class="p-4">
+                <h3 class="font-display font-bold text-lg leading-snug">${dest.name}</h3>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 line-clamp-2 leading-relaxed">
+                  ${dest.shortDesc}
+                </p>
+              </div>
+            </div>
+
+            <div class="px-4 pb-4 flex items-center gap-2">
+              <button onclick="openDestinationModal('${dest.id}')"
+                class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-all">
+                Kashf etish
+              </button>
+              <button onclick="openCountryModal('${dest.countryIso}')"
+                class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-teal-500 hover:text-white text-xs font-semibold transition-all"
+                title="Davlat haqida">
+                <i class="fa-solid fa-flag"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openDestinationModal(destId) {
+      const dest = POPULAR_DESTINATIONS.find(d => d.id === destId);
+      if (!dest) return;
+      const isFav = appState.favorites.includes(dest.id);
+
+      const modal = document.getElementById("destination-detail-modal");
+      const content = document.getElementById("destination-modal-content");
+      content.innerHTML = `
+        <div class="relative h-64 sm:h-72">
+          <img
+            src="${dest.img}"
+            onerror="this.src='https://placehold.co/900x550/0F172A/FFFFFF?text=${encodeURIComponent(dest.name)}'"
+            alt="${dest.name}"
+            class="w-full h-full object-cover"
+          />
+          <button onclick="closeDestinationModal()"
+            class="absolute top-4 right-4 w-9 h-9 rounded-xl bg-black/55 text-white flex items-center justify-center hover:bg-black">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+          <div class="absolute bottom-4 left-5 right-5 text-white">
+            <span class="px-2.5 py-1 rounded-full bg-teal-500 text-xs font-bold">${dest.category}</span>
+            <h3 class="font-display font-extrabold text-2xl sm:text-3xl mt-1.5">${dest.name}</h3>
+            <p class="text-xs text-slate-200">${dest.countryUz} • ${dest.continent}</p>
+          </div>
+        </div>
+        <div class="p-6 space-y-4">
+          <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${dest.fullDesc}</p>
+          <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button onclick="toggleFavoriteDestination('${dest.id}'); openDestinationModal('${dest.id}')"
+              class="px-4 py-2.5 rounded-xl ${isFav ? 'bg-rose-500 text-white' : 'bg-rose-500/10 text-rose-500'} font-semibold text-xs flex items-center gap-2 transition-all">
+              <i class="fa-solid fa-heart"></i>
+              <span>${isFav ? "Sevimlilarda saqlangan" : "Sevimlilarga qo‘shish"}</span>
+            </button>
+            <button onclick="closeDestinationModal(); openCountryModal('${dest.countryIso}')"
+              class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white font-semibold text-xs transition-all">
+              ${dest.countryUz} haqida batafsil
+            </button>
+            <button onclick="closeDestinationModal(); planTripTo('${dest.name} (${dest.countryUz})')"
+              class="px-4 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-xs transition-all ml-auto">
+              <i class="fa-solid fa-calendar-plus mr-1"></i> Rejaga qo‘shish
+            </button>
+          </div>
+        </div>
+      `;
+      modal.classList.remove("hidden");
+    }
+
+    function closeDestinationModal() {
+      document.getElementById("destination-detail-modal").classList.add("hidden");
+    }
+
+    // --------------------------------------------------------------------------
+    // 12. FAVORITES, DREAM LIST & VISITED COUNTRIES ACTIONS
+    // --------------------------------------------------------------------------
+    function toggleFavoriteDestination(destId) {
+      const idx = appState.favorites.indexOf(destId);
+      const dest = POPULAR_DESTINATIONS.find(d => d.id === destId);
+      if (idx === -1) {
+        appState.favorites.push(destId);
+        showToast(`"${dest?.name}" sevimlilarga qo‘shildi`, "heart");
+      } else {
+        appState.favorites.splice(idx, 1);
+        showToast(`"${dest?.name}" sevimlilardan olib tashlandi`, "info");
+      }
+      saveState();
+      renderDestinationsGrid();
+      renderMyTravelList();
+    }
+
+    function toggleDreamCountry(iso, refreshModal = false) {
+      const idx = appState.dreamCountries.indexOf(iso);
+      const c = COUNTRIES_DB[iso];
+      if (idx === -1) {
+        appState.dreamCountries.push(iso);
+        showToast(`${c.flag} ${c.nameUz} orzu ro‘yxatiga qo‘shildi`, "success");
+      } else {
+        appState.dreamCountries.splice(idx, 1);
+        showToast(`${c.nameUz} orzu ro‘yxatidan olib tashlandi`, "info");
+      }
+      saveState();
+      renderCountriesGrid();
+      renderMapSidePanel(COUNTRIES_DB[appState.selectedCountryIso]);
+      renderMyTravelList();
+      if (refreshModal) openCountryModal(iso);
+    }
+
+    function toggleVisitedCountry(iso, refreshModal = false) {
+      const idx = appState.visitedCountries.indexOf(iso);
+      const c = COUNTRIES_DB[iso];
+      if (idx === -1) {
+        appState.visitedCountries.push(iso);
+        showToast(`${c.flag} ${c.nameUz} tashrif buyurilgan davlat sifatida belgilandi!`, "success");
+      } else {
+        appState.visitedCountries.splice(idx, 1);
+        showToast(`${c.nameUz} tashrif ro‘yxatidan olindi`, "info");
+      }
+      saveState();
+      renderCountriesGrid();
+      renderMapSidePanel(COUNTRIES_DB[appState.selectedCountryIso]);
+      renderMyTravelList();
+      if (mapGroup) {
+        mapGroup.selectAll(".country-path")
+          .classed("visited-country", function() {
+            const pathIso = this.getAttribute("data-iso");
+            return pathIso && appState.visitedCountries.includes(pathIso);
+          });
+      }
+      if (refreshModal) openCountryModal(iso);
+    }
+
+    function switchMyTravelTab(tab) {
+      appState.activeMyTravelTab = tab;
+      document.querySelectorAll(".my-tab-btn").forEach(btn => {
+        btn.className = "my-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0";
+      });
+      const activeBtn = document.getElementById(`tab-btn-${tab}`);
+      if (activeBtn) {
+        activeBtn.className = "my-tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shrink-0";
+      }
+      renderMyTravelList();
+    }
+
+    function renderMyTravelList() {
+      const container = document.getElementById("my-travel-list-content");
+      const tab = appState.activeMyTravelTab;
+
+      if (tab === "favorites") {
+        if (appState.favorites.length === 0) {
+          container.innerHTML = `<p class="text-xs text-slate-500 text-center py-10">Hozircha sevimli manzillar yo‘q. Mashhur joylar bo‘limidagi ❤️ tugmasini bosing.</p>`;
+          return;
+        }
+        container.innerHTML = appState.favorites.map(id => {
+          const d = POPULAR_DESTINATIONS.find(item => item.id === id);
+          if (!d) return "";
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+              <div class="flex items-center gap-3 min-w-0">
+                <img src="${d.img}" alt="${d.name}" class="w-12 h-12 rounded-xl object-cover shrink-0" />
+                <div class="min-w-0">
+                  <h4 class="font-bold text-sm truncate">${d.name}</h4>
+                  <p class="text-xs text-slate-500">${d.countryUz} • ${d.category}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openDestinationModal('${d.id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-600/10 text-blue-600 text-xs font-semibold">Ko‘rish</button>
+                <button onclick="toggleFavoriteDestination('${d.id}')" class="w-8 h-8 rounded-lg hover:bg-rose-500/10 text-rose-500 flex items-center justify-center text-xs" title="O'chirish">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } else if (tab === "dream") {
+        if (appState.dreamCountries.length === 0) {
+          container.innerHTML = `<p class="text-xs text-slate-500 text-center py-10">Orzu ro‘yxatingiz bo‘sh. Istalgan davlat kartasidagi 🔖 belgisini bosing.</p>`;
+          return;
+        }
+        container.innerHTML = appState.dreamCountries.map(iso => {
+          const c = COUNTRIES_DB[iso];
+          if (!c) return "";
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">${c.flag}</span>
+                <div>
+                  <h4 class="font-bold text-sm">${c.nameUz}</h4>
+                  <p class="text-xs text-slate-500">Poytaxt: ${c.capital} • ${c.continent}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="openCountryModal('${c.iso}')" class="px-2.5 py-1.5 rounded-lg bg-blue-600/10 text-blue-600 text-xs font-semibold">Batafsil</button>
+                <button onclick="toggleDreamCountry('${c.iso}')" class="w-8 h-8 rounded-lg hover:bg-rose-500/10 text-rose-500 flex items-center justify-center text-xs">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } else {
+        if (appState.visitedCountries.length === 0) {
+          container.innerHTML = `<p class="text-xs text-slate-500 text-center py-10">Hali tashrif buyurilgan davlatlar belgilanmagan.</p>`;
+          return;
+        }
+        container.innerHTML = appState.visitedCountries.map(iso => {
+          const c = COUNTRIES_DB[iso];
+          if (!c) return "";
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-blue-600/5 dark:bg-slate-800/70 border border-blue-600/20">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">${c.flag}</span>
+                <div>
+                  <h4 class="font-bold text-sm">${c.nameUz}</h4>
+                  <p class="text-xs text-teal-600 font-medium">✓ Tashrif buyurilgan (${c.continent})</p>
+                </div>
+              </div>
+              <button onclick="toggleVisitedCountry('${c.iso}')" class="w-8 h-8 rounded-lg hover:bg-rose-500/10 text-rose-500 flex items-center justify-center text-xs">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function updateStatsUI() {
+      const visitedCount = appState.visitedCountries.length;
+      const savedCountriesCount = appState.dreamCountries.length;
+      const favDestCount = appState.favorites.length;
+      const tripsCount = appState.trips.length;
+      const percent = ((visitedCount / 195) * 100).toFixed(1);
+
+      document.getElementById("stat-visited-countries").textContent = visitedCount;
+      document.getElementById("world-progress-bar").style.width = `${Math.min(100, percent)}%`;
+      document.getElementById("world-progress-percent").textContent = `Dunyoning ${percent}% qismi kashf etilgan`;
+      document.getElementById("stat-saved-countries").textContent = savedCountriesCount;
+      document.getElementById("stat-saved-destinations").textContent = favDestCount;
+      document.getElementById("stat-planned-trips").textContent = tripsCount;
+
+      document.getElementById("nav-fav-badge").textContent = favDestCount + savedCountriesCount;
+      document.getElementById("nav-visited-count").textContent = `${visitedCount} davlat`;
+    }
+
+    // --------------------------------------------------------------------------
+    // 13. INTERACTIVE TRIP PLANNER
+    // --------------------------------------------------------------------------
+    function initTripPlanner() {
+      const select = document.getElementById("planner-destination");
+      const dateInput = document.getElementById("planner-date");
+
+      // Set default date to 14 days from today
+      const future = new Date();
+      future.setDate(future.getDate() + 14);
+      dateInput.value = future.toISOString().split("T")[0];
+
+      // Populate select options with featured destinations & countries
+      const optionsHtml = [
+        `<optgroup label="Mashhur sayyohlik manzillari">`,
+        ...POPULAR_DESTINATIONS.map(d => `<option value="${d.name} (${d.countryUz})">${d.name} — ${d.countryUz}</option>`),
+        `</optgroup>`,
+        `<optgroup label="Barcha davlatlar">`,
+        ...COUNTRIES_LIST.map(c => `<option value="${c.nameUz} (${c.capital})">${c.flag} ${c.nameUz}</option>`),
+        `</optgroup>`
+      ].join("");
+      select.innerHTML = optionsHtml;
+
+      document.getElementById("trip-planner-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const destination = select.value;
+        const date = dateInput.value;
+        const days = parseInt(document.getElementById("planner-days").value, 10) || 5;
+        const budget = parseInt(document.getElementById("planner-budget").value, 10) || 500;
+        const notes = document.getElementById("planner-notes").value.trim();
+
+        appState.trips.unshift({
+          id: "trip-" + Date.now(),
+          destination,
+          date,
+          days,
+          budget,
+          notes: notes || "Shaxsiy kashfiyot marshruti"
+        });
+        saveState();
+        renderSavedTrips();
+        document.getElementById("planner-notes").value = "";
+        showToast(`"${destination}" sayohat rejasi saqlandi!`, "success");
+      });
+
+      renderSavedTrips();
+    }
+
+    function renderSavedTrips() {
+      const container = document.getElementById("saved-trips-container");
+      if (appState.trips.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">Hozircha saqlangan sayohat rejalari mavjud emas.</p>`;
+        return;
+      }
+      container.innerHTML = appState.trips.map(trip => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 flex items-start justify-between gap-3">
+          <div>
+            <div class="font-bold text-sm text-slate-900 dark:text-white">${trip.destination}</div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">
+              <span><i class="fa-regular fa-calendar mr-1 text-blue-600"></i>${trip.date}</span>
+              <span><i class="fa-regular fa-clock mr-1 text-teal-600"></i>${trip.days} kun</span>
+              <span class="font-semibold text-emerald-600">$${trip.budget}</span>
+            </div>
+            ${trip.notes ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5">${trip.notes}</p>` : ""}
+          </div>
+          <button onclick="deleteTrip('${trip.id}')" class="text-slate-400 hover:text-rose-500 p-1 text-xs" title="Rejani o'chirish">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function deleteTrip(id) {
+      appState.trips = appState.trips.filter(t => t.id !== id);
+      saveState();
+      renderSavedTrips();
+      showToast("Sayohat rejasi o‘chirildi", "info");
+    }
+
+    function planTripTo(destinationLabel) {
+      const select = document.getElementById("planner-destination");
+      let found = false;
+      for (let opt of select.options) {
+        if (opt.value.toLowerCase().includes(destinationLabel.toLowerCase())) {
+          select.value = opt.value;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        const customOpt = new Option(destinationLabel, destinationLabel, true, true);
+        select.add(customOpt, 0);
+      }
+      document.getElementById("sayohatlarim").scrollIntoView({ behavior: "smooth" });
+      showToast(`"${destinationLabel}" rejalashtiruvchiga tanlandi`, "info");
+    }
+
+    // --------------------------------------------------------------------------
+    // 14. LIVE SEARCH SYSTEM (HERO, MAP & GLOBAL COMMAND MODAL)
+    // --------------------------------------------------------------------------
+    function searchEntities(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) return { countries: [], destinations: [] };
+
+      const countries = COUNTRIES_LIST.filter(c =>
+        c.nameUz.toLowerCase().includes(q) ||
+        c.nameEn.toLowerCase().includes(q) ||
+        c.capital.toLowerCase().includes(q) ||
+        c.continent.toLowerCase().includes(q)
+      ).slice(0, 6);
+
+      const destinations = POPULAR_DESTINATIONS.filter(d =>
+        d.name.toLowerCase().includes(q) ||
+        d.countryUz.toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q)
+      ).slice(0, 5);
+
+      return { countries, destinations };
+    }
+
+    function addSearchHistory(term) {
+      const clean = term.trim();
+      if (!clean) return;
+      appState.searchHistory = [clean, ...appState.searchHistory.filter(h => h.toLowerCase() !== clean.toLowerCase())].slice(0, 5);
+      saveState();
+    }
+
+    function initSearchSystems() {
+      // Hero Live Search
+      const heroInput = document.getElementById("hero-search-input");
+      const heroResults = document.getElementById("hero-search-results");
+
+      heroInput.addEventListener("input", () => {
+        const q = heroInput.value;
+        if (!q.trim()) {
+          heroResults.classList.add("hidden");
+          return;
+        }
+        const { countries, destinations } = searchEntities(q);
+        if (countries.length === 0 && destinations.length === 0) {
+          heroResults.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">"${q}" bo‘yicha natija topilmadi.</div>`;
+        } else {
+          heroResults.innerHTML = `
+            <div class="p-2 space-y-1">
+              ${countries.map(c => `
+                <button onclick="addSearchHistory('${c.nameUz}'); selectCountryOnMap('${c.iso}', true); document.getElementById('hero-search-results').classList.add('hidden')"
+                  class="w-full px-3 py-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between text-left text-xs">
+                  <span class="flex items-center gap-2 font-semibold"><span>${c.flag}</span> ${c.nameUz} <span class="text-slate-400 font-normal">(${c.capital})</span></span>
+                  <span class="text-[11px] text-blue-600 font-medium">${c.continent}</span>
+                </button>
+              `).join("")}
+              ${destinations.map(d => `
+                <button onclick="addSearchHistory('${d.name}'); openDestinationModal('${d.id}'); document.getElementById('hero-search-results').classList.add('hidden')"
+                  class="w-full px-3 py-2 rounded-xl hover:bg-teal-50 dark:hover:bg-slate-800 flex items-center justify-between text-left text-xs">
+                  <span class="flex items-center gap-2 font-semibold"><i class="fa-solid fa-location-dot text-teal-500"></i> ${d.name}</span>
+                  <span class="text-[11px] text-slate-400">${d.countryUz}</span>
+                </button>
+              `).join("")}
+            </div>
+          `;
+        }
+        heroResults.classList.remove("hidden");
+      });
+
+      document.getElementById("hero-search-btn").addEventListener("click", () => {
+        const q = heroInput.value.trim();
+        if (!q) {
+          openGlobalSearchModal();
+          return;
+        }
+        addSearchHistory(q);
+        const { countries, destinations } = searchEntities(q);
+        if (countries.length > 0) {
+          selectCountryOnMap(countries[0].iso, true);
+        } else if (destinations.length > 0) {
+          openDestinationModal(destinations[0].id);
+        } else {
+          showToast(`"${q}" bo‘yicha natija topilmadi`, "warn");
+        }
+      });
+
+      // Map Quick Search
+      const mapInput = document.getElementById("map-search-input");
+      const mapDropdown = document.getElementById("map-search-dropdown");
+      mapInput.addEventListener("input", () => {
+        const { countries } = searchEntities(mapInput.value);
+        if (!mapInput.value.trim() || countries.length === 0) {
+          mapDropdown.classList.add("hidden");
+          return;
+        }
+        mapDropdown.innerHTML = countries.map(c => `
+          <button onclick="selectCountryOnMap('${c.iso}', false); document.getElementById('map-search-dropdown').classList.add('hidden'); document.getElementById('map-search-input').value='${c.nameUz}'"
+            class="w-full px-3.5 py-2 text-left text-xs hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between">
+            <span>${c.flag} <strong>${c.nameUz}</strong></span>
+            <span class="text-slate-400">${c.capital}</span>
+          </button>
+        `).join("");
+        mapDropdown.classList.remove("hidden");
+      });
+
+      // Global Search Modal
+      const globalModal = document.getElementById("global-search-modal");
+      const globalInput = document.getElementById("global-search-input");
+      const globalClear = document.getElementById("global-search-clear");
+
+      document.getElementById("open-search-btn").addEventListener("click", openGlobalSearchModal);
+      document.getElementById("close-search-modal").addEventListener("click", () => globalModal.classList.add("hidden"));
+      globalClear.addEventListener("click", () => {
+        globalInput.value = "";
+        globalClear.classList.add("hidden");
+        renderGlobalSearchBody("");
+      });
+
+      globalInput.addEventListener("input", () => {
+        const val = globalInput.value;
+        globalClear.classList.toggle("hidden", !val);
+        renderGlobalSearchBody(val);
+      });
+
+      // Keyboard shortcut Ctrl+K / Cmd+K
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          openGlobalSearchModal();
+        }
+        if (e.key === "Escape") {
+          globalModal.classList.add("hidden");
+          closeCountryModal();
+          closeDestinationModal();
+        }
+      });
+
+      // Close hero dropdown on outside click
+      document.addEventListener("click", (e) => {
+        if (!heroInput.contains(e.target) && !heroResults.contains(e.target)) {
+          heroResults.classList.add("hidden");
+        }
+      });
+    }
+
+    function openGlobalSearchModal() {
+      const modal = document.getElementById("global-search-modal");
+      const input = document.getElementById("global-search-input");
+      modal.classList.remove("hidden");
+      renderGlobalSearchBody(input.value);
+      setTimeout(() => input.focus(), 60);
+    }
+
+    function renderGlobalSearchBody(query) {
+      const body = document.getElementById("global-search-body");
+      if (!query.trim()) {
+        body.innerHTML = `
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase mb-2">So‘nggi qidiruvlar</div>
+            <div class="flex flex-wrap gap-2">
+              ${appState.searchHistory.map(h => `
+                <button onclick="document.getElementById('global-search-input').value='${h}'; renderGlobalSearchBody('${h}')"
+                  class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white text-xs font-medium transition-colors">
+                  <i class="fa-solid fa-clock-rotate-left mr-1 opacity-60"></i>${h}
+                </button>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase mb-2">Tezkor tavsiyalar</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              ${["UZB", "FRA", "JPN", "TUR", "ITA", "ARE"].map(iso => {
+                const c = COUNTRIES_DB[iso];
+                return `
+                  <button onclick="document.getElementById('global-search-modal').classList.add('hidden'); openCountryModal('${iso}')"
+                    class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-blue-600/10 text-left text-xs font-semibold flex items-center gap-2">
+                    <span>${c.flag}</span><span>${c.nameUz}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const { countries, destinations } = searchEntities(query);
+      if (countries.length === 0 && destinations.length === 0) {
+        body.innerHTML = `
+          <div class="text-center py-8">
+            <i class="fa-regular fa-face-frown text-3xl text-slate-400 mb-2"></i>
+            <p class="text-sm font-bold">"${query}" bo‘yicha natija topilmadi</p>
+            <p class="text-xs text-slate-500 mt-1">Davlat, poytaxt yoki mashhur joy nomini tekshirib qayta kiriting.</p>
+          </div>
+        `;
+        return;
+      }
+
+      body.innerHTML = `
+        ${countries.length ? `
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase mb-2">Davlatlar (${countries.length})</div>
+            <div class="space-y-1.5">
+              ${countries.map(c => `
+                <button onclick="addSearchHistory('${c.nameUz}'); document.getElementById('global-search-modal').classList.add('hidden'); openCountryModal('${c.iso}')"
+                  class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-blue-600 hover:text-white flex items-center justify-between text-xs transition-colors">
+                  <span class="flex items-center gap-2.5 font-bold"><span class="text-lg">${c.flag}</span> ${c.nameUz} (${c.nameEn})</span>
+                  <span class="opacity-75">${c.capital} • ${c.continent}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+        ${destinations.length ? `
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase mb-2">Mashhur joylar (${destinations.length})</div>
+            <div class="space-y-1.5">
+              ${destinations.map(d => `
+                <button onclick="addSearchHistory('${d.name}'); document.getElementById('global-search-modal').classList.add('hidden'); openDestinationModal('${d.id}')"
+                  class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-teal-600 hover:text-white flex items-center justify-between text-xs transition-colors">
+                  <span class="font-bold"><i class="fa-solid fa-location-dot mr-1.5"></i>${d.name}</span>
+                  <span class="opacity-75">${d.countryUz}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    // --------------------------------------------------------------------------
+    // 15. GALLERY, THEME TOGGLE, LANGUAGE SWITCHER & ANIMATIONS
+    // --------------------------------------------------------------------------
+    function renderPhotoGallery() {
+      const grid = document.getElementById("photo-gallery-grid");
+      grid.innerHTML = GALLERY_PHOTOS.map(photo => `
+        <div class="${photo.span} relative rounded-3xl overflow-hidden group h-52 ${photo.span ? 'md:h-full' : 'md:h-60'} shadow-md">
+          <img
+            src="${photo.img}"
+            loading="lazy"
+            onerror="this.src='https://placehold.co/800x600/0F172A/FFFFFF?text=${encodeURIComponent(photo.title)}'"
+            alt="${photo.title}"
+            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent opacity-80 group-hover:opacity-95 transition-opacity"></div>
+          <div class="absolute bottom-3.5 left-4 right-4 text-white">
+            <div class="text-[11px] text-teal-300 font-semibold">${photo.location}</div>
+            <h4 class="font-display font-bold text-sm sm:text-base">${photo.title}</h4>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    const UI_TRANSLATIONS = {
+      uz: {
+        nav_home: "Bosh sahifa",
+        nav_map: "Dunyo xaritasi",
+        nav_countries: "Davlatlar",
+        nav_destinations: "Mashhur joylar",
+        nav_mytrips: "Sayohatlarim",
+        nav_about: "Biz haqimizda",
+        btn_search: "Qidirish",
+        cta_open_map: "Dunyo xaritasini ochish",
+        cta_explore_places: "Manzillarni kashf etish"
+      },
+      en: {
+        nav_home: "Home",
+        nav_map: "World Map",
+        nav_countries: "Countries",
+        nav_destinations: "Destinations",
+        nav_mytrips: "My Trips",
+        nav_about: "About",
+        btn_search: "Search",
+        cta_open_map: "Open World Map",
+        cta_explore_places: "Explore Destinations"
+      },
+      ru: {
+        nav_home: "Главная",
+        nav_map: "Карта мира",
+        nav_countries: "Страны",
+        nav_destinations: "Популярные места",
+        nav_mytrips: "Мои поездки",
+        nav_about: "О нас",
+        btn_search: "Поиск",
+        cta_open_map: "Открыть карту мира",
+        cta_explore_places: "Исследовать места"
+      }
+    };
+
+    function setInterfaceLanguage(lang) {
+      appState.lang = lang;
+      saveState();
+      document.getElementById("current-lang-label").textContent = lang.toUpperCase();
+      ["uz", "en", "ru"].forEach(code => {
+        document.getElementById(`lang-check-${code}`).classList.toggle("hidden", code !== lang);
+      });
+      document.getElementById("lang-dropdown").classList.add("hidden");
+
+      const dict = UI_TRANSLATIONS[lang] || UI_TRANSLATIONS.uz;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) el.textContent = dict[key];
+      });
+      const langNames = { uz: "O‘zbek tili", en: "English", ru: "Русский язык" };
+      showToast(`Interfeys tili: ${langNames[lang]}`, "info");
+    }
+
+    function applyTheme(isDark) {
+      document.documentElement.classList.toggle("dark", isDark);
+      const icon = document.getElementById("theme-icon");
+      icon.className = isDark ? "fa-solid fa-sun text-sm" : "fa-solid fa-moon text-sm";
+    }
+
+    function initUIInteractions() {
+      // Theme Toggle
+      applyTheme(appState.darkMode);
+      document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+        appState.darkMode = !appState.darkMode;
+        applyTheme(appState.darkMode);
+        saveState();
+      });
+
+      // Language Dropdown
+      const langBtn = document.getElementById("lang-menu-btn");
+      const langDropdown = document.getElementById("lang-dropdown");
+      langBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        langDropdown.classList.toggle("hidden");
+      });
+      document.addEventListener("click", () => langDropdown.classList.add("hidden"));
+
+      // Mobile Navigation Drawer
+      const mobileBtn = document.getElementById("mobile-menu-btn");
+      const mobileMenu = document.getElementById("mobile-menu");
+      mobileBtn.addEventListener("click", () => mobileMenu.classList.toggle("hidden"));
+      document.querySelectorAll(".mobile-nav-link").forEach(link => {
+        link.addEventListener("click", () => mobileMenu.classList.add("hidden"));
+      });
+
+      // Continent Filter Buttons
+      document.querySelectorAll(".continent-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          appState.activeContinent = btn.getAttribute("data-continent");
+          document.querySelectorAll(".continent-btn").forEach(b => {
+            b.className = "continent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 shrink-0 transition-all";
+          });
+          btn.className = "continent-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white shadow-md shadow-blue-600/20 shrink-0 transition-all";
+          renderCountriesGrid();
+        });
+      });
+
+      // Country DB Search Input
+      const dbSearch = document.getElementById("country-db-search");
+      const clearDbSearch = document.getElementById("clear-country-search");
+      dbSearch.addEventListener("input", () => {
+        clearDbSearch.classList.toggle("hidden", !dbSearch.value);
+        renderCountriesGrid();
+      });
+      clearDbSearch.addEventListener("click", () => {
+        dbSearch.value = "";
+        clearDbSearch.classList.add("hidden");
+        renderCountriesGrid();
+      });
+
+      // Toggle All 195 Countries Button
+      document.getElementById("toggle-all-countries-btn").addEventListener("click", () => {
+        appState.showAllCountries = !appState.showAllCountries;
+        renderCountriesGrid();
+      });
+
+      // Destination Category Filter Buttons
+      document.querySelectorAll(".dest-cat-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          appState.activeDestCategory = btn.getAttribute("data-category");
+          document.querySelectorAll(".dest-cat-btn").forEach(b => {
+            b.className = "dest-cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 shrink-0";
+          });
+          btn.className = "dest-cat-btn active px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shrink-0";
+          renderDestinationsGrid();
+        });
+      });
+
+      // Scroll Reveal Observer & Active Nav Highlighting & Back to Top
+      const revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+          }
+        });
+      }, { threshold: 0.1 });
+
+      document.querySelectorAll(".reveal-section").forEach(sec => revealObserver.observe(sec));
+
+      const backToTop = document.getElementById("back-to-top");
+      window.addEventListener("scroll", () => {
+        if (window.scrollY > 450) {
+          backToTop.classList.remove("hidden");
+          backToTop.classList.add("flex");
+        } else {
+          backToTop.classList.add("hidden");
+          backToTop.classList.remove("flex");
+        }
+
+        // Active section spy
+        const sections = ["bosh-sahifa", "dunyo-xaritasi", "davlatlar", "mashhur-joylar", "sayohatlarim", "biz-haqimizda"];
+        let current = "bosh-sahifa";
+        sections.forEach(id => {
+          const el = document.getElementById(id);
+          if (el && window.scrollY >= el.offsetTop - 160) {
+            current = id;
+          }
+        });
+        document.querySelectorAll(".nav-link").forEach(link => {
+          link.classList.toggle("active", link.getAttribute("data-nav") === current);
+        });
+      });
+
+      backToTop.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+      // Animated Counters
+      document.querySelectorAll(".counter").forEach(el => {
+        const target = parseInt(el.getAttribute("data-target"), 10);
+        let current = 0;
+        const step = Math.max(1, Math.ceil(target / 45));
+        const timer = setInterval(() => {
+          current += step;
+          if (current >= target) {
+            el.textContent = target + (target === 120 ? "+" : "");
+            clearInterval(timer);
+          } else {
+            el.textContent = current;
+          }
+        }, 28);
+      });
+
+      // Modal backdrop click close
+      document.getElementById("country-detail-modal").addEventListener("click", (e) => {
+        if (e.target.id === "country-detail-modal") closeCountryModal();
+      });
+      document.getElementById("destination-detail-modal").addEventListener("click", (e) => {
+        if (e.target.id === "destination-detail-modal") closeDestinationModal();
+      });
+      document.getElementById("global-search-modal").addEventListener("click", (e) => {
+        if (e.target.id === "global-search-modal") e.target.classList.add("hidden");
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 16. BOOTSTRAP APPLICATION ON WINDOW LOAD
+    // --------------------------------------------------------------------------
+    window.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      initUIInteractions();
+      initInteractiveWorldMap();
+      renderMapSidePanel(COUNTRIES_DB[appState.selectedCountryIso] || COUNTRIES_DB.UZB);
+      renderCountriesGrid();
+      renderDestinationsGrid();
+      renderMyTravelList();
+      initTripPlanner();
+      renderPhotoGallery();
+      initSearchSystems();
+      updateStatsUI();
+      if (appState.lang && appState.lang !== "uz") {
+        setInterfaceLanguage(appState.lang);
+      }
+    });
+  </script>
+</body>
+</html>
